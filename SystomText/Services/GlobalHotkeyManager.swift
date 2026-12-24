@@ -7,7 +7,7 @@ final class GlobalHotkeyManager {
     private var hotKeyRef: EventHotKeyRef?
     private var eventHandler: EventHandlerRef?
     private let hotKeyID = EventHotKeyID(signature: OSType(0x5354_5854), id: 1) // 'STXT'
-    fileprivate static let hotKeyNumericID: UInt32 = 1
+    nonisolated static let hotKeyNumericID: UInt32 = 1
     var onHotkey: (() -> Void)?
 
     func update(enabled: Bool, keyCode: UInt32, modifiers: UInt32) {

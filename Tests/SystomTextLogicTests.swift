@@ -262,24 +262,18 @@ enum SystomTextLogicTests {
 
     static func testCaseTransforms() {
         do {
-            expect(
-                try TextTransformEngine.apply(.camelCase, to: "hello_world").output == "helloWorld",
-                "camelCase"
-            )
-            expect(
-                try TextTransformEngine.apply(.snakeCase, to: "HelloWorld").output == "hello_world",
-                "snake_case"
-            )
-            expect(
-                try TextTransformEngine.apply(.kebabCase, to: "Hello World").output == "hello-world",
-                "kebab-case"
-            )
-            expect(try TextTransformEngine.apply(.upperCase, to: "Ab").output == "AB", "upper")
-            expect(try TextTransformEngine.apply(.lowerCase, to: "Ab").output == "ab", "lower")
-            expect(
-                try TextTransformEngine.apply(.titleCase, to: "hello world").output == "Hello World",
-                "title"
-            )
+            let camel = try TextTransformEngine.apply(.camelCase, to: "hello_world").output
+            expect(camel == "helloWorld", "camelCase")
+            let snake = try TextTransformEngine.apply(.snakeCase, to: "HelloWorld").output
+            expect(snake == "hello_world", "snake_case")
+            let kebab = try TextTransformEngine.apply(.kebabCase, to: "Hello World").output
+            expect(kebab == "hello-world", "kebab-case")
+            let upper = try TextTransformEngine.apply(.upperCase, to: "Ab").output
+            expect(upper == "AB", "upper")
+            let lower = try TextTransformEngine.apply(.lowerCase, to: "Ab").output
+            expect(lower == "ab", "lower")
+            let title = try TextTransformEngine.apply(.titleCase, to: "hello world").output
+            expect(title == "Hello World", "title")
             let hash = try TextTransformEngine.apply(.sha256, to: "x").output
             expect(hash.count == 64, "sha256 length")
         } catch {

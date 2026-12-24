@@ -92,7 +92,7 @@ enum DiffEngine {
     private static func splitLines(_ text: String) -> [String] {
         if text.isEmpty { return [] }
         var lines = text.components(separatedBy: "\n")
-        if text.hasSuffix("\n"), lines.last == "" {
+        if text.hasSuffix("\n"), lines.last?.isEmpty == true {
             lines.removeLast()
         }
         return lines
@@ -123,7 +123,7 @@ enum DiffEngine {
                 edits.append(.same(a[i - 1]))
                 i -= 1
                 j -= 1
-            } else if j > 0, (i == 0 || table[i][j - 1] >= table[i - 1][j]) {
+            } else if j > 0, i == 0 || table[i][j - 1] >= table[i - 1][j] {
                 edits.append(.insert(b[j - 1]))
                 j -= 1
             } else if i > 0 {
