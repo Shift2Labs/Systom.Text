@@ -1,6 +1,10 @@
-# Systom.Text
+<p align="center">
+  <img src="SystomText/Resources/AppIcon-1024.png" width="128" height="128" alt="Systom.Text icon" />
+</p>
 
-Native macOS clipboard viewer, structured text formatter, scratchpad, and cheatsheet utility. Part of the **Systom** suite alongside [Systom](https://github.com/Shift2Labs/Systom) (Finder alternative), **Systom.IO**, and [Systom.Shot](https://github.com/Shift2Labs/Systom.Shot).
+<h1 align="center">Systom.Text</h1>
+
+Native macOS clipboard viewer, structured text formatter, scratchpad, and cheatsheet utility. Part of the **Systom** suite alongside [Systom.IO](https://github.com/Shift2Labs/Systom.IO) (Finder alternative) and [Systom.Shot](https://github.com/Shift2Labs/Systom.Shot).
 
 **Requirements:** macOS 14+, Swift 5.9+ / Xcode 15+.
 
