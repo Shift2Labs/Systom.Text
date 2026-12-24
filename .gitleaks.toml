@@ -1,0 +1,18 @@
+# Gitleaks overrides. Extends the default rule set.
+
+title = "Systom.Text gitleaks"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+# Application Support persistence filenames / key names, not credentials.
+description = "Systom.Text persistence path segments"
+paths = [
+  '''SystomText/Services/ScratchpadStore\.swift''',
+  '''SystomText/Services/CheatsheetStore\.swift''',
+]
+regexes = [
+  '''scratchpads\.json''',
+  '''cheatsheets\.json''',
+]
