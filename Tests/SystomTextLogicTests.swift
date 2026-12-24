@@ -529,11 +529,12 @@ enum SystomTextLogicTests {
     }
 
     static func testTextStats() {
+        // "a\nb c" is 5 graphemes / UTF-8 bytes (a, newline, b, space, c).
         let stats = TextStats.measure("a\nb c")
-        expect(stats.characters == 4, "chars")
+        expect(stats.characters == 5, "chars")
         expect(stats.lines == 2, "lines")
         expect(stats.words == 3, "words")
-        expect(stats.utf8Bytes == 4, "bytes")
+        expect(stats.utf8Bytes == 5, "bytes")
     }
 
     static func testSidebarSectionTitles() {
