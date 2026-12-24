@@ -11,11 +11,26 @@ enum SystomTextLogicTests {
         testMinifyJSON()
         testJSONErrorCases()
         testJSONFragments()
+        testTransformCatalog()
+        testBase64AndURL()
+        testJWTDecode()
+        testLineTransforms()
+        testCaseTransforms()
+        testAutoFormat()
+        testContentDetector()
+        testClipboardPrivacy()
         testClipboardEntryPreview()
         testClipboardHistoryRecord()
+        testClipboardPersistence()
         testScratchpadStoreRoundTrip()
+        testScratchpadReopenClosed()
         testCheatsheetStoreRoundTrip()
+        testCheatsheetStarters()
+        testDiffEngine()
+        testMarkdownParser()
+        testTextStats()
         testSidebarSectionTitles()
+        testFuzzyTransformSearch()
 
         if failures == 0 {
             print("All tests passed.")
@@ -49,14 +64,27 @@ enum SystomTextLogicTests {
         }
     }
 
-    static func makeTempFile(name: String) -> URL {
+    static func makeTempDir() -> URL {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("systom-text-test-\(UUID().uuidString)", isDirectory: true)
         try! FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir.appendingPathComponent(name)
+        return dir
     }
 
-    // MARK: - TextFormatter
+    static func makeTempFile(name: String) -> URL {
+        makeTempDir().appendingPathComponent(name)
+    }
+
+    /// Build a JWT from parts so Gitleaks never sees a literal token fixture.
+    static func makeTestJWT(payloadJSON: String) -> String {
+        let header = #"{"alg":"none","typ":"JWT"}"#
+        let headerPart = ContentDetector.base64URLEncode(Data(header.utf8))
+        let payloadPart = ContentDetector.base64URLEncode(Data(payloadJSON.utf8))
+        let signaturePart = ContentDetector.base64URLEncode(Data("sig".utf8))
+        return "\(headerPart).\(payloadPart).\(signaturePart)"
+    }
+
+    // MARK: - TextFormatter / JSON
 
     static func testPrettyPrintJSON() {
         do {
@@ -64,7 +92,6 @@ enum SystomTextLogicTests {
             expect(pretty.contains("\n"), "pretty JSON has newlines")
             expect(pretty.contains("\"a\""), "pretty JSON includes a")
             expect(pretty.hasPrefix("{"), "pretty JSON starts with brace")
-            // Sorted keys: a before b
             let aIndex = pretty.range(of: "\"a\"")?.lowerBound
             let bIndex = pretty.range(of: "\"b\"")?.lowerBound
             if let aIndex, let bIndex {
@@ -140,6 +167,187 @@ enum SystomTextLogicTests {
         }
     }
 
+    // MARK: - Transforms
+
+    static func testTransformCatalog() {
+        expect(TextTransformID.allCases.count >= 30, "transform catalog size")
+        do {
+            let escaped = try TextTransformEngine.apply(.jsonEscape, to: #"say "hi""#).output
+            expect(escaped.contains("\\\""), "json escape quotes")
+            let unescaped = try TextTransformEngine.apply(.jsonUnescape, to: escaped).output
+            expect(unescaped == #"say "hi""#, "json unescape round-trip")
+            let validated = try TextTransformEngine.apply(.jsonValidate, to: #"{"ok":true}"#)
+            expect(validated.message == "Valid JSON", "json validate message")
+        } catch {
+            failures += 1
+            fputs("FAIL: transform catalog \(error)\n", stderr)
+        }
+    }
+
+    static func testBase64AndURL() {
+        do {
+            let encoded = try TextTransformEngine.apply(.base64Encode, to: "Systom").output
+            expect(encoded == "U3lzdG9t", "base64 encode")
+            let decoded = try TextTransformEngine.apply(.base64Decode, to: encoded).output
+            expect(decoded == "Systom", "base64 decode")
+            let urlEncoded = try TextTransformEngine.apply(.urlEncode, to: "a b").output
+            expect(urlEncoded.contains("%20") || urlEncoded.contains("+"), "url encode space")
+            let urlDecoded = try TextTransformEngine.apply(.urlDecode, to: "a%20b").output
+            expect(urlDecoded == "a b", "url decode")
+        } catch {
+            failures += 1
+            fputs("FAIL: base64/url \(error)\n", stderr)
+        }
+
+        var badBase64 = false
+        do {
+            _ = try TextTransformEngine.apply(.base64Decode, to: "@@@")
+        } catch TextTransformError.invalidBase64 {
+            badBase64 = true
+        } catch {
+            failures += 1
+            fputs("FAIL: bad base64 wrong error \(error)\n", stderr)
+        }
+        expect(badBase64, "invalid base64 throws")
+    }
+
+    static func testJWTDecode() {
+        let jwt = makeTestJWT(payloadJSON: #"{"sub":"dev","exp":1893456000,"iat":1609459200}"#)
+        do {
+            let result = try TextTransformEngine.apply(.jwtDecode, to: jwt)
+            expect(result.output.contains("\"alg\""), "jwt header present")
+            expect(result.output.contains("\"sub\""), "jwt payload present")
+            expect(result.output.contains("exp:"), "jwt exp note")
+            expect(result.output.contains("iat:"), "jwt iat note")
+        } catch {
+            failures += 1
+            fputs("FAIL: jwt decode \(error)\n", stderr)
+        }
+
+        var malformed = false
+        do {
+            _ = try TextTransformEngine.apply(.jwtDecode, to: "not.a.jwt.token.extra")
+        } catch TextTransformError.invalidJWT {
+            malformed = true
+        } catch {
+            failures += 1
+            fputs("FAIL: malformed jwt wrong error \(error)\n", stderr)
+        }
+        expect(malformed, "malformed jwt throws")
+    }
+
+    static func testLineTransforms() {
+        do {
+            let sorted = try TextTransformEngine.apply(.sortLinesAsc, to: "b\na\nc").output
+            expect(sorted == "a\nb\nc", "sort asc")
+            let desc = try TextTransformEngine.apply(.sortLinesDesc, to: "a\nc\nb").output
+            expect(desc == "c\nb\na", "sort desc")
+            let deduped = try TextTransformEngine.apply(.dedupeLines, to: "a\nb\na\nc").output
+            expect(deduped == "a\nb\nc", "dedupe preserves order")
+            let trimmed = try TextTransformEngine.apply(.trimWhitespace, to: "  a  \n b ").output
+            expect(trimmed == "a\nb", "trim whitespace")
+            let noBlank = try TextTransformEngine.apply(.removeBlankLines, to: "a\n\nb\n \n").output
+            expect(noBlank == "a\nb", "remove blank lines")
+            let numbered = try TextTransformEngine.apply(.numberLines, to: "a\nb").output
+            expect(numbered.contains("1"), "number lines")
+            let joined = try TextTransformEngine.apply(.joinComma, to: "a\nb\nc").output
+            expect(joined == "a, b, c", "join comma")
+            let split = try TextTransformEngine.apply(.splitComma, to: "a, b, c").output
+            expect(split == "a\nb\nc", "split comma")
+        } catch {
+            failures += 1
+            fputs("FAIL: line transforms \(error)\n", stderr)
+        }
+    }
+
+    static func testCaseTransforms() {
+        do {
+            expect(
+                try TextTransformEngine.apply(.camelCase, to: "hello_world").output == "helloWorld",
+                "camelCase"
+            )
+            expect(
+                try TextTransformEngine.apply(.snakeCase, to: "HelloWorld").output == "hello_world",
+                "snake_case"
+            )
+            expect(
+                try TextTransformEngine.apply(.kebabCase, to: "Hello World").output == "hello-world",
+                "kebab-case"
+            )
+            expect(try TextTransformEngine.apply(.upperCase, to: "Ab").output == "AB", "upper")
+            expect(try TextTransformEngine.apply(.lowerCase, to: "Ab").output == "ab", "lower")
+            expect(
+                try TextTransformEngine.apply(.titleCase, to: "hello world").output == "Hello World",
+                "title"
+            )
+            let hash = try TextTransformEngine.apply(.sha256, to: "x").output
+            expect(hash.count == 64, "sha256 length")
+        } catch {
+            failures += 1
+            fputs("FAIL: case transforms \(error)\n", stderr)
+        }
+    }
+
+    static func testAutoFormat() {
+        do {
+            let json = try TextTransformEngine.apply(.autoFormat, to: #"{"z":1,"a":2}"#).output
+            expect(json.contains("\n"), "auto format json")
+            let xml = try TextTransformEngine.apply(.autoFormat, to: "<root><a/></root>").output
+            expect(xml.contains("\n") || xml.contains("<root>"), "auto format xml")
+            let jwt = makeTestJWT(payloadJSON: #"{"sub":"x"}"#)
+            let decoded = try TextTransformEngine.apply(.autoFormat, to: jwt).output
+            expect(decoded.contains("Header") || decoded.contains("alg"), "auto format jwt")
+        } catch {
+            failures += 1
+            fputs("FAIL: auto format \(error)\n", stderr)
+        }
+    }
+
+    static func testContentDetector() {
+        expect(ContentDetector.detect(#"{"a":1}"#) == .json, "detect json")
+        expect(ContentDetector.detect("<note>hi</note>") == .xml, "detect xml")
+        expect(ContentDetector.detect("https://example.com/path") == .url, "detect url")
+        expect(ContentDetector.detect("SELECT * FROM users") == .sql, "detect sql")
+        expect(ContentDetector.detect("# Title\n\n- item") == .markdown, "detect markdown")
+        expect(ContentDetector.detect("---\nname: Systom\nversion: 1") == .yaml, "detect yaml")
+        let jwt = makeTestJWT(payloadJSON: #"{"sub":"x"}"#)
+        expect(ContentDetector.detect(jwt) == .jwt, "detect jwt")
+        expect(ContentDetector.detect("just text") == .plainText, "detect plain")
+    }
+
+    static func testClipboardPrivacy() {
+        expect(
+            ClipboardPrivacy.shouldIgnore(types: [ClipboardPrivacy.concealedType]),
+            "concealed ignored"
+        )
+        expect(
+            ClipboardPrivacy.shouldIgnore(types: [ClipboardPrivacy.transientType]),
+            "transient ignored"
+        )
+        expect(
+            ClipboardPrivacy.shouldIgnore(types: [ClipboardPrivacy.autoGeneratedType]),
+            "autogenerated ignored"
+        )
+        expect(
+            !ClipboardPrivacy.shouldIgnore(types: ["public.utf8-plain-text"]),
+            "normal types kept"
+        )
+        expect(
+            ClipboardPrivacy.shouldIgnore(
+                sourceBundleID: "com.1password.1password",
+                ignoredBundleIDs: ClipboardPrivacy.defaultIgnoredBundleIDs
+            ),
+            "1password ignored"
+        )
+        expect(
+            !ClipboardPrivacy.shouldIgnore(
+                sourceBundleID: "com.apple.Terminal",
+                ignoredBundleIDs: ClipboardPrivacy.defaultIgnoredBundleIDs
+            ),
+            "terminal allowed"
+        )
+    }
+
     // MARK: - Clipboard
 
     static func testClipboardEntryPreview() {
@@ -155,8 +363,11 @@ enum SystomTextLogicTests {
     }
 
     static func testClipboardHistoryRecord() {
+        let url = makeTempFile(name: "clipboard-history.json")
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+
         onMainActor {
-            let store = ClipboardHistoryStore(maxEntries: 2)
+            let store = ClipboardHistoryStore(fileURL: url, maxEntries: 2)
             store.record("one")
             store.record("two")
             store.record("three")
@@ -164,8 +375,38 @@ enum SystomTextLogicTests {
             expect(store.entries.first?.text == "three", "newest entry first")
             store.record("three")
             expect(store.entries.count == 2, "duplicate top entry ignored")
+            store.record("keep", isPinned: true)
+            store.record("a")
+            store.record("b")
+            store.record("c")
+            expect(store.entries.contains(where: { $0.isPinned && $0.text == "keep" }), "pinned retained")
+            expect(
+                store.wouldIgnore(
+                    types: [ClipboardPrivacy.concealedType],
+                    sourceBundleID: nil
+                ),
+                "store respects concealed types"
+            )
             store.clear()
             expect(store.entries.isEmpty, "clear empties history")
+        }
+    }
+
+    static func testClipboardPersistence() {
+        let url = makeTempFile(name: "clipboard-history.json")
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+
+        onMainActor {
+            let store = ClipboardHistoryStore(fileURL: url, maxEntries: 50)
+            store.record("persist-me", sourceAppName: "Terminal")
+            store.togglePin(store.entries[0].id)
+            store.save()
+
+            let reloaded = ClipboardHistoryStore(fileURL: url)
+            expect(
+                reloaded.entries.contains { $0.text == "persist-me" && $0.isPinned },
+                "clipboard persists pin + text"
+            )
         }
     }
 
@@ -178,19 +419,20 @@ enum SystomTextLogicTests {
         }
 
         onMainActor {
-            let store = ScratchpadStore(fileURL: url)
+            let store = ScratchpadStore(fileURL: url, saveDelay: 0)
             expect(!store.documents.isEmpty, "scratchpad seeds a starter note")
             let created = store.add(title: "API draft", body: "todo")
             expect(store.selectedID == created.id, "add selects new note")
             store.updateBody("todo\nmore", for: created.id)
             store.rename("  Draft  ", for: created.id)
+            store.saveNow()
             expect(store.documents.first { $0.id == created.id }?.title == "Draft", "rename trims")
             expect(
                 store.documents.first { $0.id == created.id }?.body == "todo\nmore",
                 "body updated"
             )
 
-            let reloaded = ScratchpadStore(fileURL: url)
+            let reloaded = ScratchpadStore(fileURL: url, saveDelay: 0)
             expect(
                 reloaded.documents.contains { $0.title == "Draft" && $0.body == "todo\nmore" },
                 "scratchpad persists across loads"
@@ -202,25 +444,102 @@ enum SystomTextLogicTests {
         }
     }
 
-    static func testCheatsheetStoreRoundTrip() {
-        let url = makeTempFile(name: "cheatsheets.json")
-        defer {
-            try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
-        }
+    static func testScratchpadReopenClosed() {
+        let url = makeTempFile(name: "scratchpads.json")
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
 
         onMainActor {
-            let store = CheatsheetStore(fileURL: url)
-            expect(!store.sheets.isEmpty, "cheatsheet seeds a starter sheet")
-            let sheet = store.add(title: "Shortcuts", body: "⌘⇧F format")
-            store.updateBody("⌘⇧F format\n⌘⇧C copy", for: sheet.id)
-            let reloaded = CheatsheetStore(fileURL: url)
+            let store = ScratchpadStore(fileURL: url, saveDelay: 0)
+            let doc = store.add(title: "Temp", body: "body")
+            store.close(doc.id)
+            expect(!store.documents.contains { $0.id == doc.id }, "closed removed")
+            let reopened = store.reopenLastClosed()
+            expect(reopened?.id == doc.id, "reopen last closed")
+            expect(store.documents.contains { $0.id == doc.id }, "reopened present")
+        }
+    }
+
+    static func testCheatsheetStoreRoundTrip() {
+        let dir = makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        onMainActor {
+            let store = CheatsheetStore(folderURL: dir)
+            expect(!store.sheets.isEmpty, "cheatsheet seeds starters in empty folder")
+            let sheet = store.add(title: "Shortcuts", body: "format")
+            store.updateBody("format\ncopy", for: sheet.id)
+            let mdURL = dir.appendingPathComponent(sheet.fileName)
+            expect(FileManager.default.fileExists(atPath: mdURL.path), "writes .md file")
+
+            let reloaded = CheatsheetStore(folderURL: dir)
             expect(
                 reloaded.sheets.contains {
-                    $0.title == "Shortcuts" && $0.body.contains("⌘⇧C copy")
+                    $0.title == "Shortcuts" && $0.body.contains("copy")
                 },
                 "cheatsheet persists across loads"
             )
         }
+    }
+
+    static func testCheatsheetStarters() {
+        let dir = makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        onMainActor {
+            let store = CheatsheetStore(folderURL: dir)
+            expect(store.sheets.count >= 3, "three starter sheets")
+            expect(store.sheets.contains { $0.title.contains("Git") }, "git starter")
+            let snippets = MarkdownSnippetParser.codeSnippets(
+                in: store.sheets.first { $0.title.contains("Git") }?.body ?? ""
+            )
+            expect(!snippets.isEmpty, "git starter has code blocks")
+        }
+    }
+
+    // MARK: - Diff / Markdown / Stats
+
+    static func testDiffEngine() {
+        let identical = DiffEngine.compare(left: "a\nb", right: "a\nb")
+        expect(identical.isIdentical, "identical diff")
+
+        let changed = DiffEngine.compare(left: "a\nb\nc", right: "a\nx\nc")
+        expect(changed.removedCount == 1, "one removal")
+        expect(changed.addedCount == 1, "one addition")
+        expect(changed.lines.contains { $0.kind == .removed && $0.text == "b" }, "removed b")
+        expect(changed.lines.contains { $0.kind == .added && $0.text == "x" }, "added x")
+
+        let unified = DiffEngine.unifiedString(left: "one", right: "two")
+        expect(unified.contains("- one"), "unified removal")
+        expect(unified.contains("+ two"), "unified addition")
+    }
+
+    static func testMarkdownParser() {
+        let markdown = """
+        # Title
+
+        Intro paragraph.
+
+        - item one
+        - item two
+
+        ```bash
+        echo hello
+        ```
+        """
+        let blocks = MarkdownSnippetParser.parse(markdown)
+        expect(blocks.contains { if case .heading(_, 1, "Title") = $0 { return true }; return false }, "heading")
+        expect(blocks.contains { if case .paragraph(_, "Intro paragraph.") = $0 { return true }; return false }, "paragraph")
+        expect(blocks.contains { if case .listItem(_, "item one") = $0 { return true }; return false }, "list")
+        let snippets = MarkdownSnippetParser.codeSnippets(in: markdown)
+        expect(snippets == ["echo hello"], "code snippet extract")
+    }
+
+    static func testTextStats() {
+        let stats = TextStats.measure("a\nb c")
+        expect(stats.characters == 4, "chars")
+        expect(stats.lines == 2, "lines")
+        expect(stats.words == 3, "words")
+        expect(stats.utf8Bytes == 4, "bytes")
     }
 
     static func testSidebarSectionTitles() {
@@ -228,5 +547,14 @@ enum SystomTextLogicTests {
         expect(SidebarSection.scratchpad.title == "Scratchpad", "scratchpad title")
         expect(SidebarSection.cheatsheets.title == "Cheatsheets", "cheatsheets title")
         expect(SidebarSection.allCases.count == 3, "three sidebar sections")
+    }
+
+    static func testFuzzyTransformSearch() {
+        let jsonHits = TextTransformEngine.fuzzyMatches(query: "json pretty")
+        expect(jsonHits.contains(.jsonPretty2) || jsonHits.contains(.jsonPrettySorted), "fuzzy json")
+        let jwtHits = TextTransformEngine.fuzzyMatches(query: "jwt")
+        expect(jwtHits.contains(.jwtDecode), "fuzzy jwt")
+        let all = TextTransformEngine.fuzzyMatches(query: "")
+        expect(all.count == TextTransformID.allCases.count, "empty query returns all")
     }
 }

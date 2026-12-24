@@ -1,131 +1,202 @@
+import AppKit
 import SwiftUI
 
 struct ContentView: View {
     @EnvironmentObject private var clipboard: ClipboardHistoryStore
     @EnvironmentObject private var scratchpad: ScratchpadStore
     @EnvironmentObject private var cheatsheets: CheatsheetStore
+    @EnvironmentObject private var settings: SettingsStore
 
     @State private var section: SidebarSection = .clipboard
-    @State private var editorText: String = ""
     @State private var statusMessage: String?
-    @State private var didLoadInitial = false
+    @State private var showPalette = false
 
     var body: some View {
-        NavigationSplitView {
-            SidebarView(
-                selection: $section,
-                clipboard: clipboard,
-                scratchpad: scratchpad,
-                cheatsheets: cheatsheets,
-                onSelectClipboardEntry: { entry in
-                    editorText = entry.text
-                    statusMessage = "Loaded clipboard entry"
+        ZStack {
+            NavigationSplitView {
+                List(selection: $section) {
+                    Section("Workspace") {
+                        ForEach(SidebarSection.allCases) { item in
+                            Label(item.title, systemImage: item.systemImage)
+                                .tag(item)
+                        }
+                    }
                 }
-            )
-            .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 320)
-        } detail: {
-            EditorPaneView(
-                section: section,
-                text: $editorText,
-                statusMessage: $statusMessage,
-                onFormatJSON: formatJSON,
-                onMinifyJSON: minifyJSON,
-                onCopy: copyEditor,
-                onRefreshClipboard: {
-                    clipboard.refreshFromPasteboard(force: true)
-                    editorText = clipboard.currentText
-                    statusMessage = clipboard.currentText.isEmpty
-                        ? "Clipboard is empty"
-                        : "Refreshed from clipboard"
+                .listStyle(.sidebar)
+                .navigationSplitViewColumnWidth(min: 160, ideal: 180, max: 220)
+                .safeAreaInset(edge: .bottom) {
+                    HStack(spacing: 8) {
+                        Circle()
+                            .fill(Brand.emerald)
+                            .frame(width: 8, height: 8)
+                        Text("Systom.Text")
+                            .font(.caption.weight(.semibold))
+                        Spacer()
+                        Text("v1.0.0")
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                    }
+                    .padding(10)
                 }
-            )
-        }
-        .onAppear {
-            guard !didLoadInitial else { return }
-            didLoadInitial = true
-            loadSectionContent(section)
-        }
-        .onChange(of: section) { _, newValue in
-            persistCurrentEditor()
-            loadSectionContent(newValue)
-        }
-        .onChange(of: scratchpad.selectedID) { _, _ in
-            guard section == .scratchpad else { return }
-            editorText = scratchpad.selectedDocument?.body ?? ""
-        }
-        .onChange(of: cheatsheets.selectedID) { _, _ in
-            guard section == .cheatsheets else { return }
-            editorText = cheatsheets.selectedSheet?.body ?? ""
-        }
-        .onChange(of: editorText) { _, newValue in
-            persistEditor(newValue)
-        }
-        .frame(minWidth: 780, minHeight: 480)
-    }
-
-    private func loadSectionContent(_ section: SidebarSection) {
-        switch section {
-        case .clipboard:
-            clipboard.refreshFromPasteboard(force: true)
-            editorText = clipboard.currentText
-            if editorText.isEmpty {
-                editorText = "{\n  \"hello\": \"Systom.Text\",\n  \"tip\": \"Click Format JSON\"\n}\n"
-                statusMessage = "Starter JSON — replace with clipboard text anytime"
-            } else {
-                statusMessage = nil
+            } detail: {
+                detail
             }
+
+            if showPalette {
+                Color.black.opacity(0.28)
+                    .ignoresSafeArea()
+                    .onTapGesture { showPalette = false }
+                CommandPaletteView(
+                    isPresented: $showPalette,
+                    bufferText: activeBufferText,
+                    onApplyToBuffer: applyPaletteResult,
+                    onNavigate: { section = $0 },
+                    onSelectScratchpad: { scratchpad.select($0) },
+                    onSelectCheatsheet: { cheatsheets.select($0) }
+                )
+            }
+        }
+        .frame(minWidth: 920, minHeight: 560)
+        .onAppear {
+            clipboard.bindSettings(settings)
+            clipboard.startMonitoring()
+            applyAppearance()
+        }
+        .onDisappear {
+            scratchpad.saveNow()
+            clipboard.stopMonitoring()
+        }
+        .onChange(of: settings.appearance) { _, _ in applyAppearance() }
+        .onReceive(NotificationCenter.default.publisher(for: .systomNavigateSection)) { note in
+            if let raw = note.userInfo?["section"] as? String,
+               let value = SidebarSection(rawValue: raw) {
+                section = value
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .systomShowPalette)) { _ in
+            showPalette = true
+        }
+        .toolbar {
+            ToolbarItemGroup {
+                Button {
+                    clipboard.togglePaused()
+                    statusMessage = clipboard.isPaused ? "History paused" : "History resumed"
+                } label: {
+                    Image(systemName: clipboard.isPaused ? "play.circle" : "pause.circle")
+                }
+                .help("Pause / resume clipboard history")
+
+                Button {
+                    showPalette = true
+                } label: {
+                    Image(systemName: "command")
+                }
+                .keyboardShortcut("k", modifiers: [.command])
+                .help("Command palette (⌘K)")
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if let statusMessage {
+                HStack(spacing: 8) {
+                    Image(systemName: "info.circle")
+                    Text(statusMessage)
+                        .lineLimit(2)
+                    Spacer()
+                    Button("Dismiss") { self.statusMessage = nil }
+                        .buttonStyle(.borderless)
+                }
+                .font(.caption)
+                .padding(10)
+                .background(.regularMaterial)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .padding()
+            }
+        }
+        .background(sectionShortcuts)
+    }
+
+    @ViewBuilder
+    private var detail: some View {
+        switch section {
+        case .clipboard:
+            ClipboardView(
+                statusMessage: $statusMessage,
+                onStageInScratchpad: { text in
+                    _ = scratchpad.pasteFromClipboard(text)
+                    statusMessage = "Staged in Scratchpad"
+                },
+                onNavigateScratchpad: { section = .scratchpad }
+            )
         case .scratchpad:
-            editorText = scratchpad.selectedDocument?.body ?? ""
-            statusMessage = nil
+            ScratchpadView(statusMessage: $statusMessage)
         case .cheatsheets:
-            editorText = cheatsheets.selectedSheet?.body ?? ""
-            statusMessage = nil
+            CheatsheetsView(statusMessage: $statusMessage)
         }
     }
 
-    private func persistCurrentEditor() {
-        persistEditor(editorText)
-    }
-
-    private func persistEditor(_ text: String) {
+    private var activeBufferText: String {
         switch section {
         case .clipboard:
-            break
+            return clipboard.selectedEntry?.text ?? clipboard.currentText
+        case .scratchpad:
+            return scratchpad.selectedDocument?.body ?? ""
+        case .cheatsheets:
+            return cheatsheets.selectedSheet?.body ?? ""
+        }
+    }
+
+    private func applyPaletteResult(_ text: String) {
+        switch section {
+        case .clipboard:
+            clipboard.copyToPasteboard(text)
+            statusMessage = "Transformed & copied"
         case .scratchpad:
             if let id = scratchpad.selectedID {
                 scratchpad.updateBody(text, for: id)
+                statusMessage = "Applied to Scratchpad"
             }
         case .cheatsheets:
             if let id = cheatsheets.selectedID {
                 cheatsheets.updateBody(text, for: id)
+                statusMessage = "Applied to Cheatsheet"
             }
         }
+        showPalette = false
     }
 
-    private func formatJSON() {
-        do {
-            editorText = try TextFormatter.prettyPrintJSON(editorText)
-            statusMessage = "JSON pretty-printed"
-        } catch TextFormatter.Error.emptyInput {
-            statusMessage = "Nothing to format"
-        } catch {
-            statusMessage = "Invalid JSON"
+    private func applyAppearance() {
+        switch settings.appearance {
+        case .system:
+            NSApp.appearance = nil
+        case .light:
+            NSApp.appearance = NSAppearance(named: .aqua)
+        case .dark:
+            NSApp.appearance = NSAppearance(named: .darkAqua)
         }
     }
 
-    private func minifyJSON() {
-        do {
-            editorText = try TextFormatter.minifyJSON(editorText)
-            statusMessage = "JSON minified"
-        } catch TextFormatter.Error.emptyInput {
-            statusMessage = "Nothing to minify"
-        } catch {
-            statusMessage = "Invalid JSON"
+    private var sectionShortcuts: some View {
+        ZStack {
+            Button("") { section = .clipboard }
+                .keyboardShortcut("1", modifiers: [.command])
+                .opacity(0)
+            Button("") { section = .scratchpad }
+                .keyboardShortcut("2", modifiers: [.command])
+                .opacity(0)
+            Button("") { section = .cheatsheets }
+                .keyboardShortcut("3", modifiers: [.command])
+                .opacity(0)
+            Button("") { _ = scratchpad.add() }
+                .keyboardShortcut("t", modifiers: [.command])
+                .opacity(0)
+            Button("") { scratchpad.closeSelected() }
+                .keyboardShortcut("w", modifiers: [.command])
+                .opacity(0)
+            Button("") { _ = scratchpad.reopenLastClosed() }
+                .keyboardShortcut("t", modifiers: [.command, .shift])
+                .opacity(0)
         }
-    }
-
-    private func copyEditor() {
-        clipboard.copyToPasteboard(editorText)
-        statusMessage = "Copied to clipboard"
+        .frame(width: 0, height: 0)
+        .accessibilityHidden(true)
     }
 }

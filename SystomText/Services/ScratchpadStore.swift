@@ -20,13 +20,16 @@ struct ScratchpadDocument: Identifiable, Equatable, Codable {
     }
 }
 
-/// File-backed scratchpad list (Application Support by default).
+/// File-backed multi-tab scratchpad with debounced autosave and reopen-last-closed.
 @MainActor
 final class ScratchpadStore: ObservableObject {
     @Published private(set) var documents: [ScratchpadDocument] = []
     @Published var selectedID: UUID?
+    @Published private(set) var closedStack: [ScratchpadDocument] = []
 
     private let fileURL: URL
+    private var saveWorkItem: DispatchWorkItem?
+    private let saveDelay: TimeInterval
     private let encoder: JSONEncoder = {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -39,7 +42,8 @@ final class ScratchpadStore: ObservableObject {
         return decoder
     }()
 
-    init(fileURL: URL? = nil) {
+    init(fileURL: URL? = nil, saveDelay: TimeInterval = 0.35) {
+        self.saveDelay = saveDelay
         if let fileURL {
             self.fileURL = fileURL
         } else {
@@ -49,11 +53,11 @@ final class ScratchpadStore: ObservableObject {
         if documents.isEmpty {
             let starter = ScratchpadDocument(
                 title: "Scratch",
-                body: "Paste or type staging notes here.\n"
+                body: ""
             )
             documents = [starter]
             selectedID = starter.id
-            save()
+            saveNow()
         } else if selectedID == nil {
             selectedID = documents.first?.id
         }
@@ -71,17 +75,33 @@ final class ScratchpadStore: ObservableObject {
     @discardableResult
     func add(title: String = "Untitled", body: String = "") -> ScratchpadDocument {
         let doc = ScratchpadDocument(title: title, body: body)
-        documents.insert(doc, at: 0)
+        documents.append(doc)
         selectedID = doc.id
-        save()
+        scheduleSave()
         return doc
+    }
+
+    @discardableResult
+    func pasteFromClipboard(_ text: String) -> ScratchpadDocument {
+        let preview = text
+            .replacingOccurrences(of: "\n", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let title: String
+        if preview.isEmpty {
+            title = "Clipboard"
+        } else if preview.count <= 24 {
+            title = preview
+        } else {
+            title = String(preview.prefix(24)) + "…"
+        }
+        return add(title: title, body: text)
     }
 
     func updateBody(_ body: String, for id: UUID) {
         guard let index = documents.firstIndex(where: { $0.id == id }) else { return }
         documents[index].body = body
         documents[index].updatedAt = Date()
-        save()
+        scheduleSave()
     }
 
     func rename(_ title: String, for id: UUID) {
@@ -89,15 +109,43 @@ final class ScratchpadStore: ObservableObject {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         documents[index].title = trimmed.isEmpty ? "Untitled" : trimmed
         documents[index].updatedAt = Date()
-        save()
+        scheduleSave()
+    }
+
+    func closeSelected() {
+        guard let selectedID else { return }
+        close(selectedID)
+    }
+
+    func close(_ id: UUID) {
+        guard let index = documents.firstIndex(where: { $0.id == id }) else { return }
+        let removed = documents.remove(at: index)
+        closedStack.append(removed)
+        if closedStack.count > 20 {
+            closedStack.removeFirst(closedStack.count - 20)
+        }
+        if documents.isEmpty {
+            let starter = ScratchpadDocument(title: "Scratch", body: "")
+            documents = [starter]
+            selectedID = starter.id
+        } else if selectedID == id {
+            let nextIndex = min(index, documents.count - 1)
+            selectedID = documents[nextIndex].id
+        }
+        scheduleSave()
+    }
+
+    @discardableResult
+    func reopenLastClosed() -> ScratchpadDocument? {
+        guard let doc = closedStack.popLast() else { return nil }
+        documents.append(doc)
+        selectedID = doc.id
+        scheduleSave()
+        return doc
     }
 
     func delete(_ id: UUID) {
-        documents.removeAll { $0.id == id }
-        if selectedID == id {
-            selectedID = documents.first?.id
-        }
-        save()
+        close(id)
     }
 
     func load() {
@@ -113,7 +161,20 @@ final class ScratchpadStore: ObservableObject {
         }
     }
 
-    func save() {
+    func scheduleSave() {
+        saveWorkItem?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            Task { @MainActor in
+                self?.saveNow()
+            }
+        }
+        saveWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + saveDelay, execute: work)
+    }
+
+    func saveNow() {
+        saveWorkItem?.cancel()
+        saveWorkItem = nil
         do {
             try FileManager.default.createDirectory(
                 at: fileURL.deletingLastPathComponent(),
@@ -122,18 +183,17 @@ final class ScratchpadStore: ObservableObject {
             let data = try encoder.encode(documents)
             try data.write(to: fileURL, options: [.atomic])
         } catch {
-            // Persistence failures are non-fatal in v0.1; keep in-memory state.
+            // Persistence failures are non-fatal; keep in-memory state.
         }
     }
 
+    /// Immediate save alias used by tests / shutdown.
+    func save() {
+        saveNow()
+    }
+
     static func defaultFileURL() -> URL {
-        let support = FileManager.default.urls(
-            for: .applicationSupportDirectory,
-            in: .userDomainMask
-        ).first
-            ?? FileManager.default.temporaryDirectory
-        return support
-            .appendingPathComponent("Systom.Text", isDirectory: true)
+        SettingsStore.applicationSupportDirectory()
             .appendingPathComponent("scratchpads.json")
     }
 }

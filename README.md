@@ -4,23 +4,22 @@
 
 <h1 align="center">Systom.Text</h1>
 
-Native macOS clipboard viewer, structured text formatter, scratchpad, and cheatsheet utility. Part of the **Systom** suite alongside [Systom.IO](https://github.com/Shift2Labs/Systom.IO) (Finder alternative) and [Systom.Shot](https://github.com/Shift2Labs/Systom.Shot).
+Native macOS clipboard viewer, structured text transforms, scratchpad, and cheatsheet utility. Part of the **Systom** suite alongside [Systom.IO](https://github.com/Shift2Labs/Systom.IO) (Finder alternative) and [Systom.Shot](https://github.com/Shift2Labs/Systom.Shot).
 
 **Requirements:** macOS 14+, Swift 5.9+ / Xcode 15+.
 
-Bundle ID: `com.shift2labs.systom.text` · Version: **0.1.0**
+Bundle ID: `com.shift2labs.systom.text` · Version: **1.0.0**
 
-App Sandbox is **disabled** so Systom.Text can read and write the system clipboard and fit developer workflows.
+App Sandbox is **disabled** so Systom.Text can read and write the system clipboard, register a global hotkey, and fit developer workflows.
 
-## Features (v0.1 scaffold)
+## Features (v1.0.0)
 
-- **Clipboard** — live pasteboard monitoring with a short history list
-- **Scratchpad** — transient staging notes persisted under Application Support
-- **Cheatsheets** — reusable reference sheets (starter JSON tips included)
-- **Format JSON** — pretty-print / minify with sorted keys from the editor toolbar
-- **Copy** — push the editor contents back to the clipboard
-
-The first window is a minimal two-pane shell (sidebar + monospace editor) meant as a foundation for richer formatting, history, and sheet tooling.
+- **Clipboard (`⌘1`)** — live pasteboard monitor (~0.5s), privacy filters for concealed/transient pasteboard types + ignored password-manager bundle IDs, searchable pinned history, rich inspector with content badges, stats, syntax highlighting, Format & Copy / Stage / Save as Cheatsheet
+- **Scratchpad (`⌘2`)** — multi-tab ephemeral buffers with debounced autosave, `⌘T` / `⌘W` / `⌘⇧T`, `⌘⇧V` paste clipboard into a new tab, AppKit monospaced editor (smart quotes off), optional wrap + quick diff vs clipboard or another tab
+- **Transforms (`⌘K`)** — fuzzy command palette for JSON / Base64 / URL / JWT / XML / lines / case / hashing utilities, plus smart Auto-Format
+- **Cheatsheets (`⌘3`)** — Markdown `.md` sheets under Application Support (configurable folder), starter sheets on first launch, Edit / Rendered views with one-click **Copy** on every fenced code block
+- **Menu bar + global hotkey** — status item quick actions + recent clipboard; default `⌃⌥Space` summon/toggle (Carbon, no Accessibility permission)
+- **Settings (`⌘,`)** — tabbed General / Clipboard / Editor preferences (~580×420)
 
 ## Install
 
@@ -39,7 +38,7 @@ Ad-hoc builds may show *“Apple cannot check it for malicious software.”* Rig
 ./scripts/build.sh Debug    # build Systom.Text.app (xcodebuild, swiftc fallback)
 open "$(cat build/last-app-path.txt)"
 
-./scripts/package-dmg.sh    # Release DMG → dist/Systom.Text-0.1.0.dmg
+./scripts/package-dmg.sh    # Release DMG → dist/Systom.Text-1.0.0.dmg
 ```
 
 Or open `SystomText.xcodeproj` and run the **SystomText** scheme (⌘R).

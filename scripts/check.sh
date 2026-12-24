@@ -20,16 +20,23 @@ SDK="$(xcrun --show-sdk-path)"
 ARCH="$(uname -m)"
 OUT="${ROOT}/build/check-systom-text"
 mkdir -p "${ROOT}/build"
+
+# Bash 3.2-compatible source collection (macOS /bin/bash).
+SOURCES=()
+while IFS= read -r line; do
+  SOURCES+=("$line")
+done < <(find "${ROOT}/SystomText" -name '*.swift' | sort)
+test "${#SOURCES[@]}" -gt 0
+
 swiftc -parse-as-library \
   -typecheck \
   -target "${ARCH}-apple-macos14.0" \
   -sdk "$SDK" \
   -framework AppKit \
   -framework SwiftUI \
-  SystomText/SystomTextApp.swift \
-  SystomText/Models/*.swift \
-  SystomText/Services/*.swift \
-  SystomText/Views/*.swift
+  -framework Carbon \
+  -framework ServiceManagement \
+  "${SOURCES[@]}"
 # typecheck produces no binary; touch a stamp for CI clarity
 date > "${OUT}.stamp"
 

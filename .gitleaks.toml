@@ -11,8 +11,12 @@ description = "Systom.Text persistence path segments"
 paths = [
   '''SystomText/Services/ScratchpadStore\.swift''',
   '''SystomText/Services/CheatsheetStore\.swift''',
+  '''SystomText/Services/ClipboardHistoryStore\.swift''',
+  '''SystomText/Services/SettingsStore\.swift''',
 ]
 regexes = [
   '''scratchpads\.json''',
   '''cheatsheets\.json''',
+  '''clipboard-history\.json''',
+  '''index\.json''',
 ]
