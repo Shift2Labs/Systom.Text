@@ -124,6 +124,14 @@ enum SystomTextLogicTests {
         do {
             let number = try TextFormatter.prettyPrintJSON("42")
             expect(number.trimmingCharacters(in: .whitespacesAndNewlines) == "42", "fragment number")
+            let minifiedNumber = try TextFormatter.minifyJSON("  42  ")
+            expect(minifiedNumber == "42", "fragment number minifies")
+            let string = try TextFormatter.prettyPrintJSON(#""hello""#)
+            expect(string.trimmingCharacters(in: .whitespacesAndNewlines) == #""hello""#, "fragment string")
+            let boolValue = try TextFormatter.minifyJSON("true")
+            expect(boolValue == "true", "fragment bool")
+            let nullValue = try TextFormatter.minifyJSON("null")
+            expect(nullValue == "null", "fragment null")
             let array = try TextFormatter.minifyJSON("[1, 2, 3]")
             expect(array == "[1,2,3]" || array == "[1, 2, 3]", "fragment array minifies")
         } catch {
