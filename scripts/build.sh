@@ -42,17 +42,21 @@ build_swiftc() {
     flags+=(-Onone -g)
   fi
 
+  local sources=()
+  while IFS= read -r line; do
+    sources+=("$line")
+  done < <(find "${ROOT}/SystomText" -name '*.swift' | sort)
+
   swiftc -parse-as-library \
     "${flags[@]}" \
     -target "${arch}-apple-macos14.0" \
     -sdk "$sdk" \
     -framework AppKit \
     -framework SwiftUI \
+    -framework Carbon \
+    -framework ServiceManagement \
     -o "${macos_dir}/Systom.Text" \
-    "${ROOT}/SystomText/SystomTextApp.swift" \
-    "${ROOT}"/SystomText/Models/*.swift \
-    "${ROOT}"/SystomText/Services/*.swift \
-    "${ROOT}"/SystomText/Views/*.swift
+    "${sources[@]}"
 
   cat > "${app}/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -65,7 +69,7 @@ build_swiftc() {
 	<key>CFBundleIconName</key><string>AppIcon</string>
 	<key>CFBundleName</key><string>Systom.Text</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
-	<key>CFBundleShortVersionString</key><string>0.1.0</string>
+	<key>CFBundleShortVersionString</key><string>1.0.0</string>
 	<key>CFBundleVersion</key><string>1</string>
 	<key>LSMinimumSystemVersion</key><string>14.0</string>
 	<key>NSPrincipalClass</key><string>NSApplication</string>

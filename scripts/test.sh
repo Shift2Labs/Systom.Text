@@ -10,6 +10,14 @@ ARCH="$(uname -m)"
 OUT="${ROOT}/build/systom-text-tests"
 mkdir -p "${ROOT}/build"
 
+LOGIC_SOURCES=()
+while IFS= read -r line; do
+  LOGIC_SOURCES+=("$line")
+done < <(
+  find "${ROOT}/SystomText/Models" "${ROOT}/SystomText/Engines" "${ROOT}/SystomText/Services" \
+    -name '*.swift' | sort
+)
+
 echo "==> Compiling logic tests"
 swiftc \
   -parse-as-library \
@@ -18,13 +26,11 @@ swiftc \
   -sdk "$SDK" \
   -framework AppKit \
   -framework SwiftUI \
+  -framework Carbon \
+  -framework ServiceManagement \
   -o "$OUT" \
   Tests/SystomTextLogicTests.swift \
-  SystomText/Models/TextFormatter.swift \
-  SystomText/Models/SidebarSection.swift \
-  SystomText/Services/ClipboardHistoryStore.swift \
-  SystomText/Services/ScratchpadStore.swift \
-  SystomText/Services/CheatsheetStore.swift
+  "${LOGIC_SOURCES[@]}"
 
 echo "==> Running logic tests"
 "$OUT"

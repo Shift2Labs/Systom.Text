@@ -1,6 +1,6 @@
 import Foundation
 
-/// Primary sidebar destinations for the v0.1 two-pane shell.
+/// Primary destinations for the Systom.Text workspace.
 enum SidebarSection: String, CaseIterable, Identifiable, Hashable {
     case clipboard
     case scratchpad
@@ -21,6 +21,14 @@ enum SidebarSection: String, CaseIterable, Identifiable, Hashable {
         case .clipboard: return "doc.on.clipboard"
         case .scratchpad: return "note.text"
         case .cheatsheets: return "book"
+        }
+    }
+
+    var shortcutDigit: String {
+        switch self {
+        case .clipboard: return "1"
+        case .scratchpad: return "2"
+        case .cheatsheets: return "3"
         }
     }
 }

@@ -20,7 +20,7 @@ SWIFTC_OUT="${ROOT}/build/swiftc-app"
 STAGING="${ROOT}/build/dmg-staging"
 DIST="${ROOT}/dist"
 APP_NAME="Systom.Text.app"
-VERSION="${MARKETING_VERSION:-0.1.0}"
+VERSION="${MARKETING_VERSION:-1.0.0}"
 BUNDLE_ID="com.shift2labs.systom.text"
 ENTITLEMENTS="${ROOT}/SystomText/SystomText.entitlements"
 APP_PATH=""
@@ -70,6 +70,11 @@ build_with_swiftc() {
   rm -rf "$out_dir"
   mkdir -p "$macos_dir" "$resources_dir"
 
+  local sources=()
+  while IFS= read -r line; do
+    sources+=("$line")
+  done < <(find "${ROOT}/SystomText" -name '*.swift' | sort)
+
   swiftc -parse-as-library \
     -O \
     -whole-module-optimization \
@@ -77,11 +82,10 @@ build_with_swiftc() {
     -sdk "$sdk" \
     -framework AppKit \
     -framework SwiftUI \
+    -framework Carbon \
+    -framework ServiceManagement \
     -o "${macos_dir}/Systom.Text" \
-    "${ROOT}/SystomText/SystomTextApp.swift" \
-    "${ROOT}"/SystomText/Models/*.swift \
-    "${ROOT}"/SystomText/Services/*.swift \
-    "${ROOT}"/SystomText/Views/*.swift
+    "${sources[@]}"
 
   cat > "${app}/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
