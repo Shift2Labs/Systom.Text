@@ -10,6 +10,12 @@ ARCH="$(uname -m)"
 OUT="${ROOT}/build/systom-text-tests"
 mkdir -p "${ROOT}/build"
 
+echo "==> Ensuring SystomSyntax v1.0.0"
+SYNTAX_SOURCES=()
+while IFS= read -r line; do
+  SYNTAX_SOURCES+=("$line")
+done < <("${ROOT}/scripts/ensure-systomsyntax.sh")
+
 LOGIC_SOURCES=()
 while IFS= read -r line; do
   LOGIC_SOURCES+=("$line")
@@ -30,7 +36,8 @@ swiftc \
   -framework ServiceManagement \
   -o "$OUT" \
   Tests/SystomTextLogicTests.swift \
-  "${LOGIC_SOURCES[@]}"
+  "${LOGIC_SOURCES[@]}" \
+  "${SYNTAX_SOURCES[@]}"
 
 echo "==> Running logic tests"
 "$OUT"

@@ -11,6 +11,14 @@ SWIFTC_OUT="${ROOT}/build/swiftc-app"
 APP_NAME="Systom.Text.app"
 SCHEME="SystomText"
 
+collect_syntax_sources() {
+  local sources=()
+  while IFS= read -r line; do
+    sources+=("$line")
+  done < <("${ROOT}/scripts/ensure-systomsyntax.sh")
+  printf '%s\n' "${sources[@]}"
+}
+
 build_xcode() {
   if ! xcodebuild \
     -project "${ROOT}/SystomText.xcodeproj" \
@@ -47,6 +55,11 @@ build_swiftc() {
     sources+=("$line")
   done < <(find "${ROOT}/SystomText" -name '*.swift' | sort)
 
+  local syntax_sources=()
+  while IFS= read -r line; do
+    syntax_sources+=("$line")
+  done < <(collect_syntax_sources)
+
   swiftc -parse-as-library \
     "${flags[@]}" \
     -target "${arch}-apple-macos14.0" \
@@ -56,7 +69,8 @@ build_swiftc() {
     -framework Carbon \
     -framework ServiceManagement \
     -o "${macos_dir}/Systom.Text" \
-    "${sources[@]}"
+    "${sources[@]}" \
+    "${syntax_sources[@]}"
 
   cat > "${app}/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -85,6 +99,9 @@ EOF
   codesign --force --deep --sign "${CODE_SIGN_IDENTITY:--}" "$app" >/dev/null 2>&1 || true
   echo "$app"
 }
+
+echo "==> Ensuring SystomSyntax v1.0.0"
+collect_syntax_sources >/dev/null
 
 echo "==> Building Systom.Text (${CONFIG})"
 if APP_PATH="$(build_xcode 2>/tmp/systom-text-build-xcode.log)"; then

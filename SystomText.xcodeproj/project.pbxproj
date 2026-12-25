@@ -7,11 +7,19 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+
+		A10000000000000000000060 /* ContentHighlighting.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000061 /* ContentHighlighting.swift */; };
+		A10000000000000000000062 /* BuiltinCodeFormatter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000063 /* BuiltinCodeFormatter.swift */; };
+		A10000000000000000000064 /* ShellOneLinerTransform.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000065 /* ShellOneLinerTransform.swift */; };
+		A10000000000000000000066 /* FormatCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000067 /* FormatCoordinator.swift */; };
+		A10000000000000000000068 /* CLIFormatter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000069 /* CLIFormatter.swift */; };
+		A1000000000000000000006A /* CLIFormatterRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000006B /* CLIFormatterRunner.swift */; };
+		A1000000000000000000006C /* FormatterStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000006D /* FormatterStore.swift */; };
+		A10000000000000000000072 /* SystomSyntax in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000071 /* SystomSyntax */; };
 		A10000000000000000000001 /* ClipboardPrivacy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000002 /* ClipboardPrivacy.swift */; };
 		A10000000000000000000003 /* ContentDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000004 /* ContentDetector.swift */; };
 		A10000000000000000000005 /* DiffEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000006 /* DiffEngine.swift */; };
 		A10000000000000000000007 /* MarkdownSnippetParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000008 /* MarkdownSnippetParser.swift */; };
-		A10000000000000000000009 /* SyntaxHighlighter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000A /* SyntaxHighlighter.swift */; };
 		A1000000000000000000000B /* TextStats.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000C /* TextStats.swift */; };
 		A1000000000000000000000D /* TextTransformEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000E /* TextTransformEngine.swift */; };
 		A1000000000000000000000F /* SidebarSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000010 /* SidebarSection.swift */; };
@@ -39,11 +47,18 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+
+		A10000000000000000000061 /* ContentHighlighting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentHighlighting.swift; sourceTree = "<group>"; };
+		A10000000000000000000063 /* BuiltinCodeFormatter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuiltinCodeFormatter.swift; sourceTree = "<group>"; };
+		A10000000000000000000065 /* ShellOneLinerTransform.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShellOneLinerTransform.swift; sourceTree = "<group>"; };
+		A10000000000000000000067 /* FormatCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormatCoordinator.swift; sourceTree = "<group>"; };
+		A10000000000000000000069 /* CLIFormatter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIFormatter.swift; sourceTree = "<group>"; };
+		A1000000000000000000006B /* CLIFormatterRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIFormatterRunner.swift; sourceTree = "<group>"; };
+		A1000000000000000000006D /* FormatterStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormatterStore.swift; sourceTree = "<group>"; };
 		A10000000000000000000002 /* ClipboardPrivacy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardPrivacy.swift; sourceTree = "<group>"; };
 		A10000000000000000000004 /* ContentDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentDetector.swift; sourceTree = "<group>"; };
 		A10000000000000000000006 /* DiffEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiffEngine.swift; sourceTree = "<group>"; };
 		A10000000000000000000008 /* MarkdownSnippetParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownSnippetParser.swift; sourceTree = "<group>"; };
-		A1000000000000000000000A /* SyntaxHighlighter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyntaxHighlighter.swift; sourceTree = "<group>"; };
 		A1000000000000000000000C /* TextStats.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextStats.swift; sourceTree = "<group>"; };
 		A1000000000000000000000E /* TextTransformEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextTransformEngine.swift; sourceTree = "<group>"; };
 		A10000000000000000000010 /* SidebarSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarSection.swift; sourceTree = "<group>"; };
@@ -78,6 +93,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A10000000000000000000072 /* SystomSyntax in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -119,6 +135,7 @@
 		A10000000000000000000041 /* Models */ = {
 			isa = PBXGroup;
 			children = (
+				A10000000000000000000069 /* CLIFormatter.swift */,
 				A10000000000000000000010 /* SidebarSection.swift */,
 				A10000000000000000000012 /* TextFormatter.swift */,
 			);
@@ -129,10 +146,13 @@
 			isa = PBXGroup;
 			children = (
 				A10000000000000000000002 /* ClipboardPrivacy.swift */,
+				A10000000000000000000063 /* BuiltinCodeFormatter.swift */,
 				A10000000000000000000004 /* ContentDetector.swift */,
+				A10000000000000000000061 /* ContentHighlighting.swift */,
 				A10000000000000000000006 /* DiffEngine.swift */,
+				A10000000000000000000067 /* FormatCoordinator.swift */,
 				A10000000000000000000008 /* MarkdownSnippetParser.swift */,
-				A1000000000000000000000A /* SyntaxHighlighter.swift */,
+				A10000000000000000000065 /* ShellOneLinerTransform.swift */,
 				A1000000000000000000000C /* TextStats.swift */,
 				A1000000000000000000000E /* TextTransformEngine.swift */,
 			);
@@ -144,6 +164,8 @@
 			children = (
 				A10000000000000000000014 /* CheatsheetStore.swift */,
 				A10000000000000000000016 /* ClipboardHistoryStore.swift */,
+				A1000000000000000000006B /* CLIFormatterRunner.swift */,
+				A1000000000000000000006D /* FormatterStore.swift */,
 				A10000000000000000000018 /* GlobalHotkeyManager.swift */,
 				A1000000000000000000001A /* LaunchAtLoginHelper.swift */,
 				A1000000000000000000001C /* MenuBarController.swift */,
@@ -234,6 +256,9 @@
 			dependencies = (
 			);
 			name = SystomText;
+			packageProductDependencies = (
+				A10000000000000000000071 /* SystomSyntax */,
+			);
 			productName = "Systom.Text";
 			productReference = A1000000000000000000003D /* Systom.Text.app */;
 			productType = "com.apple.product-type.application";
@@ -262,6 +287,9 @@
 				Base,
 			);
 			mainGroup = A1000000000000000000003E;
+			packageReferences = (
+				A10000000000000000000070 /* XCRemoteSwiftPackageReference "SystomSyntax" */,
+			);
 			productRefGroup = A1000000000000000000003F /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
@@ -292,13 +320,19 @@
 				A10000000000000000000003 /* ContentDetector.swift in Sources */,
 				A10000000000000000000005 /* DiffEngine.swift in Sources */,
 				A10000000000000000000007 /* MarkdownSnippetParser.swift in Sources */,
-				A10000000000000000000009 /* SyntaxHighlighter.swift in Sources */,
+				A10000000000000000000060 /* ContentHighlighting.swift in Sources */,
+				A10000000000000000000062 /* BuiltinCodeFormatter.swift in Sources */,
+				A10000000000000000000064 /* ShellOneLinerTransform.swift in Sources */,
+				A10000000000000000000066 /* FormatCoordinator.swift in Sources */,
 				A1000000000000000000000B /* TextStats.swift in Sources */,
 				A1000000000000000000000D /* TextTransformEngine.swift in Sources */,
 				A1000000000000000000000F /* SidebarSection.swift in Sources */,
 				A10000000000000000000011 /* TextFormatter.swift in Sources */,
+				A10000000000000000000068 /* CLIFormatter.swift in Sources */,
 				A10000000000000000000013 /* CheatsheetStore.swift in Sources */,
 				A10000000000000000000015 /* ClipboardHistoryStore.swift in Sources */,
+				A1000000000000000000006A /* CLIFormatterRunner.swift in Sources */,
+				A1000000000000000000006C /* FormatterStore.swift in Sources */,
 				A10000000000000000000017 /* GlobalHotkeyManager.swift in Sources */,
 				A10000000000000000000019 /* LaunchAtLoginHelper.swift in Sources */,
 				A1000000000000000000001B /* MenuBarController.swift in Sources */,
@@ -431,5 +465,25 @@
 		};
 /* End XCConfigurationList section */
 	};
+
+/* Begin XCRemoteSwiftPackageReference section */
+		A10000000000000000000070 /* XCRemoteSwiftPackageReference "SystomSyntax" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/Shift2Labs/SystomSyntax.git";
+			requirement = {
+				kind = exactVersion;
+				version = 1.0.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		A10000000000000000000071 /* SystomSyntax */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A10000000000000000000070 /* XCRemoteSwiftPackageReference "SystomSyntax" */;
+			productName = SystomSyntax;
+		};
+/* End XCSwiftPackageProductDependency section */
+
 	rootObject = A1000000000000000000004F /* Project object */;
 }

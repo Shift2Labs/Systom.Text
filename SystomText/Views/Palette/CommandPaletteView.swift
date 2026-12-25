@@ -9,6 +9,8 @@ struct CommandPaletteView: View {
     @EnvironmentObject private var clipboard: ClipboardHistoryStore
     @EnvironmentObject private var scratchpad: ScratchpadStore
     @EnvironmentObject private var cheatsheets: CheatsheetStore
+    @EnvironmentObject private var settings: SettingsStore
+    @EnvironmentObject private var formatters: FormatterStore
 
     @Binding var isPresented: Bool
     var bufferText: String
@@ -148,8 +150,9 @@ struct CommandPaletteView: View {
 
     private func run(_ id: TextTransformID) {
         let source = mode == .transformClipboard ? clipboard.currentText : bufferText
+        let context = FormatCoordinator.Context.from(settings: settings, formatters: formatters)
         do {
-            let result = try TextTransformEngine.apply(id, to: source)
+            let result = try TextTransformEngine.apply(id, to: source, context: context)
             if mode == .transformClipboard {
                 clipboard.copyToPasteboard(result.output)
                 status = result.message ?? "Transformed clipboard"

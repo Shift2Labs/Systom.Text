@@ -1,3 +1,6 @@
+#if canImport(SystomSyntax)
+import SystomSyntax
+#endif
 import AppKit
 import SwiftUI
 
@@ -5,6 +8,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     case general
     case clipboard
     case editor
+    case formatters
 
     var id: String { rawValue }
 
@@ -13,6 +17,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .general: return "General"
         case .clipboard: return "Clipboard"
         case .editor: return "Editor"
+        case .formatters: return "Formatters"
         }
     }
 
@@ -21,6 +26,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .general: return "gearshape"
         case .clipboard: return "doc.on.clipboard"
         case .editor: return "textformat"
+        case .formatters: return "wrench.and.screwdriver"
         }
     }
 }
@@ -29,6 +35,7 @@ struct SettingsView: View {
     @EnvironmentObject private var settings: SettingsStore
     @EnvironmentObject private var clipboard: ClipboardHistoryStore
     @EnvironmentObject private var cheatsheets: CheatsheetStore
+    @EnvironmentObject private var formatters: FormatterStore
 
     @State private var selectedTab: SettingsTab = .general
     @State private var newBundleID = ""
@@ -56,9 +63,15 @@ struct SettingsView: View {
                 editorTab
                     .tabItem { Label(SettingsTab.editor.title, systemImage: SettingsTab.editor.systemImage) }
                     .tag(SettingsTab.editor)
+
+                formattersTab
+                    .tabItem {
+                        Label(SettingsTab.formatters.title, systemImage: SettingsTab.formatters.systemImage)
+                    }
+                    .tag(SettingsTab.formatters)
             }
         }
-        .frame(width: 580, height: 420)
+        .frame(width: 620, height: 520)
         .onChange(of: settings.historyEnabled) { _, _ in clipboard.applySettings(settings) }
         .onChange(of: settings.maxHistoryItems) { _, _ in clipboard.applySettings(settings) }
         .onChange(of: settings.retentionDays) { _, _ in clipboard.applySettings(settings) }
@@ -198,6 +211,63 @@ struct SettingsView: View {
         .formStyle(.grouped)
     }
 
+    private var formattersTab: some View {
+        Form {
+            Section {
+                ForEach(Array(formatters.formatters.enumerated()), id: \.element.id) { index, formatter in
+                    FormatterEditorRow(
+                        formatter: formatterBinding(for: formatter.id),
+                        canMoveUp: index > 0,
+                        canMoveDown: index < formatters.formatters.count - 1,
+                        onMoveUp: { formatters.move(id: formatter.id, direction: -1) },
+                        onMoveDown: { formatters.move(id: formatter.id, direction: 1) },
+                        onDelete: { formatters.remove(id: formatter.id) }
+                    )
+                }
+
+                HStack {
+                    Button("Add Command Formatter") {
+                        formatters.add(CLIFormatter.makeEmptyCommand())
+                    }
+                    Button("Auto-detect installed tools") {
+                        formatters.autoDetectInstalledTools()
+                    }
+                }
+
+                if let message = formatters.detectionMessage {
+                    Text(message)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                if let error = formatters.lastError {
+                    Text(error)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                }
+            } header: {
+                Text("Formatters")
+            } footer: {
+                Text(
+                    "Command formatters read the buffer on stdin and must print formatted text on stdout. "
+                        + "Use {file} / {path} for a synthetic filename (helps Prettier). "
+                        + "Built-ins cover JSON/XML; shell one-liners use a built-in JS/Python formatter when no CLI is configured."
+                )
+                .font(.caption)
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func formatterBinding(for id: UUID) -> Binding<CLIFormatter> {
+        Binding(
+            get: {
+                formatters.formatter(id: id)
+                    ?? CLIFormatter(id: id, name: "Missing", kind: .command)
+            },
+            set: { formatters.update($0) }
+        )
+    }
+
     private func chooseCheatsheetsFolder() {
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
@@ -207,5 +277,125 @@ struct SettingsView: View {
         if panel.runModal() == .OK, let url = panel.url {
             settings.cheatsheetsFolderPath = url.path
         }
+    }
+}
+
+// MARK: - Formatter row
+
+private struct FormatterEditorRow: View {
+    @Binding var formatter: CLIFormatter
+    var canMoveUp: Bool
+    var canMoveDown: Bool
+    var onMoveUp: () -> Void
+    var onMoveDown: () -> Void
+    var onDelete: () -> Void
+
+    @State private var patternsText = ""
+    @State private var languagesText = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Toggle("", isOn: $formatter.enabled)
+                    .labelsHidden()
+                    .help(formatter.enabled ? "Enabled" : "Disabled")
+
+                TextField("Name", text: $formatter.name)
+                    .textFieldStyle(.roundedBorder)
+
+                if formatter.isBuiltin {
+                    Text("Built-in")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(.quaternary, in: Capsule())
+                }
+
+                Spacer(minLength: 0)
+
+                Button(action: onMoveUp) {
+                    Image(systemName: "chevron.up")
+                }
+                .buttonStyle(.borderless)
+                .disabled(!canMoveUp)
+
+                Button(action: onMoveDown) {
+                    Image(systemName: "chevron.down")
+                }
+                .buttonStyle(.borderless)
+                .disabled(!canMoveDown)
+
+                if !formatter.isBuiltin {
+                    Button(role: .destructive, action: onDelete) {
+                        Image(systemName: "trash")
+                    }
+                    .buttonStyle(.borderless)
+                }
+            }
+
+            if !formatter.isBuiltin {
+                Picker("Engine", selection: $formatter.kind) {
+                    ForEach(CLIFormatterKind.allCases) { kind in
+                        Text(kind.title).tag(kind)
+                    }
+                }
+            } else {
+                Text(formatter.kind.title)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            if formatter.kind == .command {
+                Text("Command (stdin → stdout)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                TextEditor(text: $formatter.command)
+                    .font(.system(.body, design: .monospaced))
+                    .frame(minHeight: 52, maxHeight: 100)
+                    .border(Color.secondary.opacity(0.25))
+            }
+
+            Text("Languages (comma-separated raw values, e.g. javascript,json)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            TextField("javascript, typescript", text: $languagesText)
+                .textFieldStyle(.roundedBorder)
+                .font(.system(.body, design: .monospaced))
+                .onChange(of: languagesText) { _, newValue in
+                    let parsed = newValue
+                        .split(separator: ",")
+                        .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                        .compactMap(SyntaxLanguage.init(rawValue:))
+                    if parsed != formatter.languages {
+                        formatter.languages = parsed
+                    }
+                }
+
+            Text("Match patterns (one regex per line)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            TextEditor(text: $patternsText)
+                .font(.system(.body, design: .monospaced))
+                .frame(minHeight: 40, maxHeight: 72)
+                .border(Color.secondary.opacity(0.25))
+                .onChange(of: patternsText) { _, newValue in
+                    let parsed = newValue
+                        .split(whereSeparator: \.isNewline)
+                        .map { $0.trimmingCharacters(in: .whitespaces) }
+                        .filter { !$0.isEmpty }
+                    if parsed != formatter.matchPatterns {
+                        formatter.matchPatterns = parsed
+                    }
+                }
+        }
+        .padding(.vertical, 6)
+        .onAppear { syncEditors() }
+        .onChange(of: formatter.id) { _, _ in syncEditors() }
+    }
+
+    private func syncEditors() {
+        patternsText = formatter.matchPatterns.joined(separator: "\n")
+        languagesText = formatter.languages.map(\.rawValue).joined(separator: ", ")
     }
 }

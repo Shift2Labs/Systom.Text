@@ -14,12 +14,12 @@ App Sandbox is **disabled** so Systom.Text can read and write the system clipboa
 
 ## Features (v1.0.0)
 
-- **Clipboard (`⌘1`)** — live pasteboard monitor (~0.5s), privacy filters for concealed/transient pasteboard types + ignored password-manager bundle IDs, searchable pinned history, rich inspector with content badges, stats, syntax highlighting, Format & Copy / Stage / Save as Cheatsheet
-- **Scratchpad (`⌘2`)** — multi-tab ephemeral buffers with debounced autosave, `⌘T` / `⌘W` / `⌘⇧T`, `⌘⇧V` paste clipboard into a new tab, AppKit monospaced editor (smart quotes off), optional wrap + quick diff vs clipboard or another tab
-- **Transforms (`⌘K`)** — fuzzy command palette for JSON / Base64 / URL / JWT / XML / lines / case / hashing utilities, plus smart Auto-Format
+- **Clipboard (`⌘1`)** — live pasteboard monitor (~0.5s), privacy filters for concealed/transient pasteboard types + ignored password-manager bundle IDs, searchable pinned history, rich inspector with content badges, stats, [SystomSyntax](https://github.com/Shift2Labs/SystomSyntax) highlighting + language pill, Format & Copy / Stage / Save as Cheatsheet
+- **Scratchpad (`⌘2`)** — multi-tab ephemeral buffers with debounced autosave, `⌘T` / `⌘W` / `⌘⇧T`, `⌘⇧V` paste clipboard into a new tab, live syntax highlighting (`NSTextStorage`), per-tab language pill (Auto / override), Format + Compact for shell one-liners (`node -e`, `python3 -c`, …), optional wrap + quick diff
+- **Transforms (`⌘K`)** — fuzzy command palette for JSON / Base64 / URL / JWT / XML / lines / case / hashing, smart **Format** / **Compact** (shell unwrap, built-in JS formatter, optional CLI tools) with visible failure toasts
 - **Cheatsheets (`⌘3`)** — Markdown `.md` sheets under Application Support (configurable folder), starter sheets on first launch, Edit / Rendered views with one-click **Copy** on every fenced code block
 - **Menu bar + global hotkey** — status item quick actions + recent clipboard; default `⌃⌥Space` summon/toggle (Carbon, no Accessibility permission)
-- **Settings (`⌘,`)** — tabbed General / Clipboard / Editor preferences (~580×420)
+- **Settings (`⌘,`)** — General / Clipboard / Editor / **Formatters** (stdin→stdout CLI hooks + auto-detect prettier / jq / swift-format / shfmt / ruff)
 
 ## Install
 
@@ -41,7 +41,7 @@ open "$(cat build/last-app-path.txt)"
 ./scripts/package-dmg.sh    # Release DMG → dist/Systom.Text-1.0.0.dmg
 ```
 
-Or open `SystomText.xcodeproj` and run the **SystomText** scheme (⌘R).
+Or open `SystomText.xcodeproj` and run the **SystomText** scheme (⌘R). Xcode resolves [SystomSyntax](https://github.com/Shift2Labs/SystomSyntax) `v1.0.0` via SwiftPM; `scripts/build.sh` / `scripts/test.sh` / `scripts/check.sh` shallow-clone the same tag into gitignored `.deps/SystomSyntax` for the `swiftc` path.
 
 > Systom.Text is a native Swift app (no `package.json`). `scripts/check.sh` is the local/CI audit gate.
 

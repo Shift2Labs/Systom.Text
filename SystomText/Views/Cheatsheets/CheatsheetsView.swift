@@ -1,3 +1,6 @@
+#if canImport(SystomSyntax)
+import SystomSyntax
+#endif
 import AppKit
 import SwiftUI
 
@@ -122,7 +125,8 @@ struct CheatsheetsView: View {
                             set: { cheatsheets.updateBody($0, for: sheet.id) }
                         ),
                         fontSize: settings.fontSize,
-                        wordWrap: true
+                        wordWrap: true,
+                        language: SyntaxLanguage.detect(fileName: nil, content: sheet.body)
                     )
                 }
             } else {

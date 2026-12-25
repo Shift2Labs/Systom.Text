@@ -6,17 +6,21 @@ struct ScratchpadDocument: Identifiable, Equatable, Codable {
     var title: String
     var body: String
     var updatedAt: Date
+    /// Manual syntax language override (`SyntaxLanguage.rawValue`). `nil` = auto-detect.
+    var languageOverride: String?
 
     init(
         id: UUID = UUID(),
         title: String = "Untitled",
         body: String = "",
-        updatedAt: Date = Date()
+        updatedAt: Date = Date(),
+        languageOverride: String? = nil
     ) {
         self.id = id
         self.title = title
         self.body = body
         self.updatedAt = updatedAt
+        self.languageOverride = languageOverride
     }
 }
 
@@ -100,6 +104,13 @@ final class ScratchpadStore: ObservableObject {
     func updateBody(_ body: String, for id: UUID) {
         guard let index = documents.firstIndex(where: { $0.id == id }) else { return }
         documents[index].body = body
+        documents[index].updatedAt = Date()
+        scheduleSave()
+    }
+
+    func updateLanguageOverride(_ rawValue: String?, for id: UUID) {
+        guard let index = documents.firstIndex(where: { $0.id == id }) else { return }
+        documents[index].languageOverride = rawValue
         documents[index].updatedAt = Date()
         scheduleSave()
     }

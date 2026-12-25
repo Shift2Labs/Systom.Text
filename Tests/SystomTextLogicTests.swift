@@ -1,3 +1,6 @@
+#if canImport(SystomSyntax)
+import SystomSyntax
+#endif
 import AppKit
 import Foundation
 
@@ -31,6 +34,12 @@ enum SystomTextLogicTests {
         testTextStats()
         testSidebarSectionTitles()
         testFuzzyTransformSearch()
+        testSystomSyntaxIntegration()
+        testShellOneLinerFormatAndCompactRoundTrip()
+        testUnrecognizedFormatDiagnostic()
+        testExternalFormatterPersistenceAndExecution()
+        testBuiltinJSFormatterHandlesArrowsAndStrings()
+        testScratchpadLanguageOverridePersistence()
 
         if failures == 0 {
             print("All tests passed.")
@@ -549,7 +558,239 @@ enum SystomTextLogicTests {
         expect(jsonHits.contains(.jsonPretty2) || jsonHits.contains(.jsonPrettySorted), "fuzzy json")
         let jwtHits = TextTransformEngine.fuzzyMatches(query: "jwt")
         expect(jwtHits.contains(.jwtDecode), "fuzzy jwt")
+        let formatHits = TextTransformEngine.fuzzyMatches(query: "format")
+        expect(formatHits.contains(.autoFormat), "fuzzy format")
+        let compactHits = TextTransformEngine.fuzzyMatches(query: "compact")
+        expect(compactHits.contains(.autoCompact), "fuzzy compact")
         let all = TextTransformEngine.fuzzyMatches(query: "")
         expect(all.count == TextTransformID.allCases.count, "empty query returns all")
+    }
+
+    // MARK: - SystomSyntax / Formatters
+
+    /// Exact dogfood snippet from the Systom.Text upgrade brief.
+    static let nodeEvalDogfood =
+        #"node -e 'let s="";process.stdin.setEncoding("utf8");process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{try{process.stdout.write(JSON.stringify(JSON.parse(s),null,2)+"\n")}catch(e){console.error(String(e));process.exit(1)}})'"#
+
+    static func testSystomSyntaxIntegration() {
+        expect(SystomSyntaxVersion.current == "1.0.0", "SystomSyntax version pin")
+
+        let js = SyntaxLanguage.detect(fileName: "app.js", content: "const x = 1;")
+        expect(js == .javascript, "detect JS from filename")
+
+        let shell = SyntaxLanguage.detect(fileName: nil, content: nodeEvalDogfood)
+        expect(shell == .shell, "detect shell one-liner from content")
+
+        let parsed = ShellOneLiner.parse(nodeEvalDogfood)
+        expect(parsed != nil, "ShellOneLiner parses dogfood")
+        expect(parsed?.interpreter == "node", "interpreter node")
+        expect(parsed?.flag == "-e", "flag -e")
+        expect(parsed?.embeddedLanguage == .javascript, "embedded JS")
+        expect(parsed?.body.contains("process.stdin.setEncoding") == true, "body has stdin encoding")
+
+        let highlighted = ContentHighlighting.highlight(
+            #"const answer = 42; // done"#,
+            language: .javascript,
+            fontSize: 13
+        )
+        expect(highlighted.length > 0, "highlighter produces attributes")
+        expect(highlighted.string.contains("answer"), "highlighter preserves text")
+    }
+
+    static func testShellOneLinerFormatAndCompactRoundTrip() {
+        let formatted = ShellOneLinerTransform.format(nodeEvalDogfood, indentWidth: 2)
+        expect(formatted != nil, "format returns result")
+        guard let formatted else { return }
+
+        expect(formatted.output.contains("\n"), "formatted output is multi-line")
+        expect(formatted.output.hasPrefix("node -e"), "keeps node -e prefix")
+        expect(formatted.output.contains("process.stdin.setEncoding"), "keeps body")
+        expect(formatted.message.lowercased().contains("format"), "format message")
+
+        // Still a parseable one-liner after formatting.
+        let reparsed = ShellOneLiner.parse(formatted.output)
+        expect(reparsed != nil, "formatted text still parses")
+        expect(reparsed?.embeddedLanguage == .javascript, "still JS")
+        expect(reparsed?.body.contains("JSON.stringify") == true, "body intact after format")
+
+        // Via FormatCoordinator (no external tools required).
+        do {
+            let coordinated = try FormatCoordinator.format(
+                nodeEvalDogfood,
+                context: .init(allowExternal: false, indentWidth: 2)
+            )
+            expect(coordinated.output.contains("\n"), "coordinator formats multi-line")
+            expect(coordinated.output.contains("node -e"), "coordinator keeps wrapper")
+        } catch {
+            expect(false, "coordinator format should succeed: \(error)")
+        }
+
+        let compacted = ShellOneLinerTransform.compact(formatted.output)
+        expect(compacted != nil, "compact returns result")
+        guard let compacted else { return }
+
+        expect(!compacted.output.contains("\n"), "compacted is single-line")
+        expect(compacted.output.hasPrefix("node -e '") || compacted.output.hasPrefix("node -e \""), "compact keeps wrapper")
+
+        let roundTrip = ShellOneLiner.parse(compacted.output)
+        expect(roundTrip != nil, "compacted still parses")
+        expect(roundTrip?.body.contains("process.stdin.setEncoding") == true, "compact keeps semantics")
+        expect(roundTrip?.body.contains("JSON.parse") == true, "compact keeps JSON.parse")
+
+        // Quote safety: single quotes inside body must remain valid shell.
+        let withQuote = #"node -e 'console.log('\''hi'\'')'"#
+        if let parsedQuote = ShellOneLiner.parse(withQuote) {
+            let again = ShellOneLinerTransform.wrap(
+                oneLiner: parsedQuote,
+                body: parsedQuote.body,
+                multiline: false
+            )
+            expect(ShellOneLiner.parse(again) != nil, "re-wrap with quotes still parses")
+        }
+
+        do {
+            let viaTransform = try TextTransformEngine.apply(.autoCompact, to: formatted.output)
+            expect(!viaTransform.output.contains("\n"), "autoCompact single-line")
+        } catch {
+            expect(false, "autoCompact should succeed: \(error)")
+        }
+    }
+
+    static func testUnrecognizedFormatDiagnostic() {
+        do {
+            _ = try FormatCoordinator.format(
+                "xyzzy not a recognizable format at all",
+                context: .init(allowExternal: false)
+            )
+            expect(false, "unrecognized format should throw")
+        } catch let error as TextTransformError {
+            let message = error.errorDescription ?? ""
+            expect(message.contains("Couldn't detect a format"), "structured diagnostic message")
+            expect(message.contains("Settings"), "points user at Settings")
+        } catch {
+            expect(false, "expected TextTransformError, got \(error)")
+        }
+
+        // Palette / transform path surfaces the same diagnostic (not silent).
+        do {
+            _ = try TextTransformEngine.apply(.autoFormat, to: "???")
+            expect(false, "autoFormat should throw for nonsense")
+        } catch {
+            expect(
+                error.localizedDescription.contains("Couldn't detect")
+                    || error.localizedDescription.contains("format"),
+                "autoFormat error is visible: \(error.localizedDescription)"
+            )
+        }
+    }
+
+    static func testExternalFormatterPersistenceAndExecution() {
+        let dir = makeTempDir()
+        let fileURL = dir.appendingPathComponent("formatters.json")
+
+        onMainActor {
+            let store = FormatterStore(fileURL: fileURL)
+            expect(store.formatters.contains(where: { $0.isBuiltin }), "builtins present")
+
+            var custom = CLIFormatter(
+                name: "Identity Cat",
+                kind: .command,
+                command: "cat",
+                languages: [.plainText, .javascript],
+                matchPatterns: [#"(?i)\.txt$"#],
+                enabled: true
+            )
+            store.add(custom)
+            expect(store.formatters.contains(where: { $0.name == "Identity Cat" }), "custom added")
+
+            guard let saved = store.formatter(id: custom.id) ?? store.formatters.first(where: { $0.name == "Identity Cat" }) else {
+                expect(false, "custom formatter missing after add")
+                return
+            }
+            custom = saved
+            custom.enabled = true
+            store.update(custom)
+
+            // Reload from disk.
+            let reloaded = FormatterStore(fileURL: fileURL)
+            expect(
+                reloaded.formatters.contains(where: { $0.name == "Identity Cat" && $0.command == "cat" }),
+                "formatter persists across reload"
+            )
+            expect(
+                reloaded.matchingFormatters(for: .javascript).contains(where: { $0.command == "cat" }),
+                "matches javascript language"
+            )
+        }
+
+        // Command execution (stdin → stdout) without relying on prettier/etc.
+        let catFormatter = CLIFormatter(
+            name: "Cat",
+            kind: .command,
+            command: "cat",
+            languages: [.plainText]
+        )
+        do {
+            let output = try CLIFormatterRunner.format("hello-format\n", using: catFormatter)
+            expect(output == "hello-format\n", "cat formatter echoes stdin")
+        } catch {
+            expect(false, "cat formatter should run: \(error)")
+        }
+
+        // Coordinator uses configured CLI when built-ins do not apply.
+        let context = FormatCoordinator.Context(
+            formatters: [
+                CLIFormatter(
+                    name: "Upper via tr",
+                    kind: .command,
+                    command: "tr '[:lower:]' '[:upper:]'",
+                    languages: [.plainText],
+                    enabled: true
+                )
+            ],
+            indentWidth: 2,
+            allowExternal: true
+        )
+        // plainText with no braces — built-in code formatter returns nil; CLI should run.
+        // Use a language hint of plainText and text that ContentDetector won't claim.
+        do {
+            let result = try FormatCoordinator.format(
+                "hello world",
+                languageHint: .plainText,
+                context: context
+            )
+            expect(result.output.trimmingCharacters(in: .whitespacesAndNewlines) == "HELLO WORLD", "CLI formatter applied")
+        } catch {
+            // tr may not be available in all sandboxes; still validate config wiring above.
+            fputs("note: CLI tr formatter skipped: \(error)\n", stderr)
+        }
+    }
+
+    static func testBuiltinJSFormatterHandlesArrowsAndStrings() {
+        let source = #"let s="";process.stdin.on("data",d=>s+=d);const re=/a\/b/g;"#
+        let formatted = BuiltinCodeFormatter.format(source, language: .javascript, indentWidth: 2)
+        expect(formatted != nil, "JS builtin formats")
+        guard let formatted else { return }
+        expect(formatted.contains("=>"), "preserves arrow")
+        expect(formatted.contains("/a"), "preserves regex start")
+        expect(formatted.contains("\n"), "adds newlines")
+
+        let compacted = BuiltinCodeFormatter.compact(formatted, language: .javascript)
+        expect(compacted != nil, "JS builtin compacts")
+        expect(compacted?.contains("\n") != true, "compact has no newlines")
+    }
+
+    static func testScratchpadLanguageOverridePersistence() {
+        let file = makeTempFile(name: "scratchpads.json")
+        onMainActor {
+            let store = ScratchpadStore(fileURL: file, saveDelay: 0)
+            let doc = store.add(title: "JS", body: "const x = 1;")
+            store.updateLanguageOverride(SyntaxLanguage.javascript.rawValue, for: doc.id)
+            store.saveNow()
+
+            let reloaded = ScratchpadStore(fileURL: file, saveDelay: 0)
+            let match = reloaded.documents.first(where: { $0.id == doc.id })
+            expect(match?.languageOverride == SyntaxLanguage.javascript.rawValue, "language override persists")
+        }
     }
 }
