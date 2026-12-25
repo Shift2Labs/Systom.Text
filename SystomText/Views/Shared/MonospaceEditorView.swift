@@ -65,9 +65,9 @@ struct MonospaceEditorView: NSViewRepresentable {
             } else {
                 textView.string = text
             }
-            let max = (text as NSString).length
-            let location = min(selected.location, max)
-            let length = min(selected.length, max - location)
+            let maxLength = (text as NSString).length
+            let location = min(selected.location, maxLength)
+            let length = min(selected.length, maxLength - location)
             textView.setSelectedRange(NSRange(location: location, length: max(0, length)))
             context.coordinator.applyHighlighting(to: textView)
         } else if languageChanged || fontChanged {
@@ -129,9 +129,9 @@ struct MonospaceEditorView: NSViewRepresentable {
                 language: parent.language,
                 fontSize: parent.fontSize
             )
-            let max = storage.length
-            let location = min(selected.location, max)
-            let length = min(selected.length, max - location)
+            let maxLength = storage.length
+            let location = min(selected.location, maxLength)
+            let length = min(selected.length, maxLength - location)
             textView.setSelectedRange(NSRange(location: location, length: max(0, length)))
         }
 
