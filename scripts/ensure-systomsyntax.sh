@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Shallow-clone SystomSyntax v1.0.0 into .deps for swiftc / CI builds.
+# Status messages go to stderr so stdout is only Swift source paths.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -19,9 +20,9 @@ if [[ -d "${DEST}/.git" ]]; then
 fi
 
 if [[ "$needs_fetch" -eq 1 ]]; then
-  echo "==> Fetching SystomSyntax ${TAG}"
+  echo "==> Fetching SystomSyntax ${TAG}" >&2
   rm -rf "$DEST"
-  git clone --depth 1 --branch "$TAG" "$REPO_URL" "$DEST"
+  git clone --depth 1 --branch "$TAG" "$REPO_URL" "$DEST" >&2
 fi
 
 SOURCES_DIR="${DEST}/Sources/SystomSyntax"

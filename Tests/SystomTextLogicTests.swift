@@ -570,7 +570,10 @@ enum SystomTextLogicTests {
 
     /// Exact dogfood snippet from the Systom.Text upgrade brief.
     static let nodeEvalDogfood =
-        #"node -e 'let s="";process.stdin.setEncoding("utf8");process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{try{process.stdout.write(JSON.stringify(JSON.parse(s),null,2)+"\n")}catch(e){console.error(String(e));process.exit(1)}})'"#
+        #"node -e 'let s="";process.stdin.setEncoding("utf8");process.stdin.on("data",d=>s+=d);"#
+        + #"process.stdin.on("end",()=>{try{process.stdout.write("#
+        + #"JSON.stringify(JSON.parse(s),null,2)+"\n")}catch(e){"#
+        + #"console.error(String(e));process.exit(1)}})'"#
 
     static func testSystomSyntaxIntegration() {
         expect(SystomSyntaxVersion.current == "1.0.0", "SystomSyntax version pin")
