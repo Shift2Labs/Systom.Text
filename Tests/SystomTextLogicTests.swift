@@ -620,7 +620,7 @@ enum SystomTextLogicTests {
         do {
             let coordinated = try FormatCoordinator.format(
                 nodeEvalDogfood,
-                context: .init(allowExternal: false, indentWidth: 2)
+                context: .init(indentWidth: 2, allowExternal: false)
             )
             expect(coordinated.output.contains("\n"), "coordinator formats multi-line")
             expect(coordinated.output.contains("node -e"), "coordinator keeps wrapper")
