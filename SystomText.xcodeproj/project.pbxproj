@@ -464,7 +464,6 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
-	};
 
 /* Begin XCRemoteSwiftPackageReference section */
 		A10000000000000000000070 /* XCRemoteSwiftPackageReference "SystomSyntax" */ = {
@@ -484,6 +483,6 @@
 			productName = SystomSyntax;
 		};
 /* End XCSwiftPackageProductDependency section */
-
+	};
 	rootObject = A1000000000000000000004F /* Project object */;
 }
