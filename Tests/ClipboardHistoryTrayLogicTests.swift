@@ -8,6 +8,7 @@ enum ClipboardHistoryTrayLogicTests {
         testHistoryTrayHoverTriggerScope()
         testHistoryTrayHitTesting()
         testHistoryTrayAnchorModeAndPersistence()
+        testHistoryTrayPreviewSelection()
     }
 
     static func testHistoryTrayHoverTriggerScope() {
@@ -280,5 +281,95 @@ enum ClipboardHistoryTrayLogicTests {
                 "switching back to hover mode persists"
             )
         }
+    }
+
+    static func testHistoryTrayPreviewSelection() {
+        let first = UUID()
+        let second = UUID()
+
+        SystomTextLogicTests.expect(
+            !ClipboardHistoryTrayModel.shouldOpenPreviewOnRowHover(),
+            "hovering a history row must not open the preview"
+        )
+
+        let opened = ClipboardHistoryTrayModel.previewSelection(
+            afterSelecting: first,
+            current: nil
+        )
+        SystomTextLogicTests.expect(opened == first, "clicking a row opens that item’s preview")
+
+        let switched = ClipboardHistoryTrayModel.previewSelection(
+            afterSelecting: second,
+            current: first
+        )
+        SystomTextLogicTests.expect(
+            switched == second,
+            "clicking a different row switches the preview selection"
+        )
+
+        let closedBySecondClick = ClipboardHistoryTrayModel.previewSelection(
+            afterSelecting: second,
+            current: second
+        )
+        SystomTextLogicTests.expect(
+            closedBySecondClick == nil,
+            "second-clicking the previewed row closes the preview"
+        )
+
+        SystomTextLogicTests.expect(
+            ClipboardHistoryTrayModel.dismissedPreviewSelection() == nil,
+            "close / dismiss clears the preview selection"
+        )
+
+        SystomTextLogicTests.expect(
+            ClipboardHistoryTrayModel.previewSelection(
+                afterTrayExpanded: true,
+                current: first
+            ) == first,
+            "an expanded tray keeps the current preview selection"
+        )
+        SystomTextLogicTests.expect(
+            ClipboardHistoryTrayModel.previewSelection(
+                afterTrayExpanded: false,
+                current: first
+            ) == nil,
+            "collapsing the hover tray clears the preview selection"
+        )
+
+        let size = CGSize(width: 900, height: 600)
+        let expanded = ClipboardHistoryTrayModel.LayoutMetrics(
+            containerSize: size,
+            isAnchored: false,
+            isTrayExpanded: true,
+            hasPreview: true
+        )
+        let previewFrame = ClipboardHistoryTrayModel.previewFrame(
+            containerWidth: size.width,
+            containerHeight: size.height
+        )
+        let closeFrame = CGRect(
+            x: previewFrame.maxX - 36,
+            y: previewFrame.minY + 12,
+            width: 24,
+            height: 24
+        )
+        let copyFrame = CGRect(
+            x: previewFrame.maxX - 180,
+            y: previewFrame.minY + 10,
+            width: 130,
+            height: 28
+        )
+        let frames: [ClipboardHistoryTrayModel.TrayControl: CGRect] = [
+            .closePreview: closeFrame,
+            .copyToClipboard: copyFrame
+        ]
+        SystomTextLogicTests.expect(
+            ClipboardHistoryTrayModel.hitTestControl(
+                at: CGPoint(x: closeFrame.midX, y: closeFrame.midY),
+                metrics: expanded,
+                frames: frames
+            ) == .closePreview,
+            "preview close button is hit-testable in the preview region"
+        )
     }
 }

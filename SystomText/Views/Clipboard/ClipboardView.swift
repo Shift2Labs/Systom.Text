@@ -23,6 +23,7 @@ struct ClipboardView: View {
     @State private var pointerOverPreview = false
     @State private var hideTrayWorkItem: DispatchWorkItem?
     @State private var previewedID: UUID?
+    @State private var hoveredRowID: UUID?
     @FocusState private var searchFieldFocused: Bool
 
     private var trayWidth: CGFloat { ClipboardHistoryTrayModel.trayWidth }
@@ -70,6 +71,10 @@ struct ClipboardView: View {
                 searchFieldFocused = false
                 withAnimation(.easeInOut(duration: 0.2)) {
                     trayExpanded = false
+                    previewedID = ClipboardHistoryTrayModel.previewSelection(
+                        afterTrayExpanded: false,
+                        current: nil
+                    )
                 }
             }
         }
@@ -356,24 +361,21 @@ struct ClipboardView: View {
                     } else {
                         ForEach(clipboard.filteredEntries) { entry in
                             historyRow(entry)
-                                .background(
-                                    previewedID == entry.id
-                                        ? Brand.emerald.opacity(0.14)
-                                        : Color.clear
-                                )
+                                .background(historyRowBackground(for: entry.id))
                                 .contentShape(Rectangle())
                                 .onHover { hovering in
+                                    // Hover highlights only — preview opens on click (see model).
                                     if hovering {
-                                        previewedID = entry.id
+                                        hoveredRowID = entry.id
+                                    } else if hoveredRowID == entry.id {
+                                        hoveredRowID = nil
                                     }
                                 }
-                                .highPriorityGesture(
-                                    TapGesture(count: 2).onEnded { _ in
-                                        promote(entry)
-                                    }
-                                )
                                 .onTapGesture {
-                                    previewedID = entry.id
+                                    previewedID = ClipboardHistoryTrayModel.previewSelection(
+                                        afterSelecting: entry.id,
+                                        current: previewedID
+                                    )
                                 }
                                 .contextMenu {
                                     Button("Copy to Clipboard") {
@@ -388,7 +390,8 @@ struct ClipboardView: View {
                                     Divider()
                                     Button("Delete", role: .destructive) {
                                         if previewedID == entry.id {
-                                            previewedID = nil
+                                            previewedID = ClipboardHistoryTrayModel
+                                                .dismissedPreviewSelection()
                                         }
                                         clipboard.delete(entry.id)
                                     }
@@ -460,6 +463,16 @@ struct ClipboardView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    private func historyRowBackground(for id: UUID) -> Color {
+        if previewedID == id {
+            return Brand.emerald.opacity(0.14)
+        }
+        if hoveredRowID == id {
+            return Color.primary.opacity(0.06)
+        }
+        return Color.clear
+    }
+
     // MARK: - Preview
 
     private var previewedEntry: ClipboardEntry? {
@@ -507,6 +520,18 @@ struct ClipboardView: View {
                 .buttonStyle(.borderedProminent)
                 .tint(Brand.emerald)
                 .keyboardShortcut(.defaultAction)
+                Button {
+                    previewedID = ClipboardHistoryTrayModel.dismissedPreviewSelection()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .help("Close preview")
+                .accessibilityLabel("Close preview")
             }
             .padding(12)
 
@@ -536,7 +561,7 @@ struct ClipboardView: View {
 
     private func promote(_ entry: ClipboardEntry) {
         if clipboard.promoteFromHistory(entry.id) {
-            previewedID = nil
+            previewedID = ClipboardHistoryTrayModel.dismissedPreviewSelection()
             statusMessage = "Copied to clipboard"
         }
     }
@@ -571,6 +596,11 @@ struct ClipboardView: View {
         let work = DispatchWorkItem {
             withAnimation(.easeInOut(duration: 0.2)) {
                 trayExpanded = false
+                // Hover tray collapse clears the medium preview selection.
+                previewedID = ClipboardHistoryTrayModel.previewSelection(
+                    afterTrayExpanded: false,
+                    current: nil
+                )
             }
         }
         hideTrayWorkItem = work
