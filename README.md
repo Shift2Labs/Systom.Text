@@ -8,7 +8,7 @@ Native macOS clipboard viewer, structured text transforms, scratchpad, and cheat
 
 **Requirements:** macOS 14+, Swift 5.9+ / Xcode 15+.
 
-Bundle ID: `com.shift2labs.systom.text` · Version: **1.0.0**
+Bundle ID: `com.shift2labs.systom.text` · Version: **1.1.0**
 
 App Sandbox is **disabled** so Systom.Text can read and write the system clipboard, register a global hotkey, and fit developer workflows.
 
@@ -38,7 +38,7 @@ Ad-hoc builds may show *“Apple cannot check it for malicious software.”* Rig
 ./scripts/build.sh Debug    # build Systom.Text.app (xcodebuild, swiftc fallback)
 open "$(cat build/last-app-path.txt)"
 
-./scripts/package-dmg.sh    # Release DMG → dist/Systom.Text-1.0.0.dmg
+./scripts/package-dmg.sh    # Release DMG → dist/Systom.Text-1.1.0.dmg
 ```
 
 Or open `SystomText.xcodeproj` and run the **SystomText** scheme (⌘R). Xcode resolves [SystomSyntax](https://github.com/Shift2Labs/SystomSyntax) `v1.0.0` via SwiftPM; `scripts/build.sh` / `scripts/test.sh` / `scripts/check.sh` shallow-clone the same tag into gitignored `.deps/SystomSyntax` for the `swiftc` path.
