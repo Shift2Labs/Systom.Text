@@ -25,6 +25,8 @@ enum SystomTextLogicTests {
         testClipboardEntryPreview()
         testClipboardHistoryRecord()
         testClipboardPersistence()
+        testClipboardEditorSyncNoHistorySpam()
+        testClipboardPromoteFromHistory()
         testScratchpadStoreRoundTrip()
         testScratchpadReopenClosed()
         testCheatsheetStoreRoundTrip()
@@ -409,6 +411,90 @@ enum SystomTextLogicTests {
             expect(
                 reloaded.entries.contains { $0.text == "persist-me" && $0.isPinned },
                 "clipboard persists pin + text"
+            )
+        }
+    }
+
+    static func testClipboardEditorSyncNoHistorySpam() {
+        let url = makeTempFile(name: "clipboard-history-edit.json")
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+
+        onMainActor {
+            let store = ClipboardHistoryStore(fileURL: url, maxEntries: 50, editSyncDelay: 0)
+            store.record("hello")
+            expect(store.entries.count == 1, "seeded one history entry")
+            expect(store.currentText == "hello", "current starts as recorded text")
+
+            store.updateCurrentTextFromEditor("hello!")
+            store.updateCurrentTextFromEditor("hello!!")
+            store.updateCurrentTextFromEditor("hello world")
+            store.flushPendingEditSync()
+
+            expect(store.entries.count == 1, "keystroke edits do not spam history")
+            expect(
+                store.entries.first?.text == "hello world",
+                "latest history entry updated in place"
+            )
+            expect(store.currentText == "hello world", "current text reflects editor")
+            expect(
+                NSPasteboard.general.string(forType: .string) == "hello world",
+                "debounced edit sync writes pasteboard"
+            )
+
+            store.replaceCurrentText("{\"a\":1}")
+            expect(store.entries.count == 1, "replaceCurrentText still revises in place")
+            expect(store.currentText == "{\"a\":1}", "replace updates current")
+            expect(
+                NSPasteboard.general.string(forType: .string) == "{\"a\":1}",
+                "replace writes pasteboard immediately"
+            )
+        }
+    }
+
+    static func testClipboardPromoteFromHistory() {
+        let url = makeTempFile(name: "clipboard-history-promote.json")
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+
+        onMainActor {
+            let store = ClipboardHistoryStore(fileURL: url, maxEntries: 50, editSyncDelay: 0)
+            store.record("alpha", at: Date().addingTimeInterval(-10))
+            store.record("beta", at: Date())
+            expect(store.currentText == "beta", "newest record is current")
+
+            guard let alphaID = store.entries.first(where: { $0.text == "alpha" })?.id else {
+                expect(false, "alpha entry exists")
+                return
+            }
+            let countBeforePromote = store.entries.count
+            expect(store.promoteFromHistory(alphaID), "promote returns true")
+            expect(store.currentText == "alpha", "promote sets current clipboard")
+            expect(
+                NSPasteboard.general.string(forType: .string) == "alpha",
+                "promote writes pasteboard"
+            )
+            expect(
+                store.entries.count == countBeforePromote,
+                "promote does not insert a duplicate history row"
+            )
+            expect(
+                store.entries.contains { $0.id == alphaID && $0.text == "alpha" },
+                "original history snapshot remains"
+            )
+
+            store.updateCurrentTextFromEditor("alpha-edited")
+            store.flushPendingEditSync()
+            expect(store.currentText == "alpha-edited", "post-promote edit updates current")
+            expect(
+                store.entries.contains { $0.id == alphaID && $0.text == "alpha" },
+                "editing after promoting an older item leaves that snapshot intact"
+            )
+            expect(
+                store.entries.contains { $0.text == "alpha-edited" },
+                "post-promote edit creates/updates an active entry"
+            )
+            expect(
+                NSPasteboard.general.string(forType: .string) == "alpha-edited",
+                "post-promote edit syncs pasteboard"
             )
         }
     }
