@@ -143,7 +143,7 @@ final class MenuBarController: NSObject {
     @objc private func handleDecodeJWT() {
         do {
             let result = try TextTransformEngine.apply(.jwtDecode, to: clipboard.currentText)
-            clipboard.copyToPasteboard(result.output)
+            clipboard.replaceCurrentText(result.output)
             _ = scratchpad.pasteFromClipboard(result.output)
             openMainWindow()
             NotificationCenter.default.post(
