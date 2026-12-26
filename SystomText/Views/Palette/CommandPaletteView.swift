@@ -154,7 +154,7 @@ struct CommandPaletteView: View {
         do {
             let result = try TextTransformEngine.apply(id, to: source, context: context)
             if mode == .transformClipboard {
-                clipboard.copyToPasteboard(result.output)
+                clipboard.replaceCurrentText(result.output)
                 status = result.message ?? "Transformed clipboard"
             } else {
                 onApplyToBuffer(result.output)

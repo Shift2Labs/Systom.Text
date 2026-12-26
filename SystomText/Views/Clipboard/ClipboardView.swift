@@ -5,7 +5,6 @@ import SwiftUI
 
 struct ClipboardView: View {
     @EnvironmentObject private var clipboard: ClipboardHistoryStore
-    @EnvironmentObject private var scratchpad: ScratchpadStore
     @EnvironmentObject private var cheatsheets: CheatsheetStore
     @EnvironmentObject private var settings: SettingsStore
     @EnvironmentObject private var formatters: FormatterStore
@@ -16,64 +15,305 @@ struct ClipboardView: View {
 
     @State private var searchText = ""
     @State private var languageOverride: SyntaxLanguage?
+    @State private var wordWrap = true
+    @State private var selectionStats: TextStats?
+    @State private var trayExpanded = false
+    @State private var pointerOverEdge = false
+    @State private var pointerOverTray = false
+    @State private var pointerOverPreview = false
+    @State private var hideTrayWorkItem: DispatchWorkItem?
+    @State private var previewedID: UUID?
+
+    private let trayWidth: CGFloat = 280
+    private let previewWidth: CGFloat = 360
+    private let edgeHitWidth: CGFloat = 14
+    private let hoverExitGrace: TimeInterval = 0.3
 
     var body: some View {
-        HSplitView {
-            historyList
-                .frame(minWidth: 220, idealWidth: 260, maxWidth: 340)
-            inspector
-                .frame(minWidth: 360)
+        ZStack(alignment: .trailing) {
+            mainWorkspace
+
+            if trayExpanded, let previewed = previewedEntry {
+                historyPreview(previewed)
+                    .padding(.trailing, trayWidth + 8)
+                    .padding(.vertical, 16)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                    .onHover { hovering in
+                        pointerOverPreview = hovering
+                        updateTrayVisibility()
+                    }
+            }
+
+            historyTray
+                .offset(x: trayExpanded ? 0 : trayWidth)
+                .animation(.easeInOut(duration: 0.2), value: trayExpanded)
+                .onHover { hovering in
+                    pointerOverTray = hovering
+                    updateTrayVisibility()
+                }
+
+            edgeHoverHandle
+                .onHover { hovering in
+                    pointerOverEdge = hovering
+                    updateTrayVisibility()
+                }
+        }
+        .clipped()
+        .onAppear {
+            wordWrap = settings.wordWrapDefault
         }
         .onChange(of: searchText) { _, value in
             clipboard.setSearchQuery(value)
         }
+        .onChange(of: clipboard.currentText) { _, _ in
+            // Keep preview selection valid if the promoted/edited entry disappears.
+            if let previewedID,
+               !clipboard.entries.contains(where: { $0.id == previewedID }) {
+                self.previewedID = nil
+            }
+        }
+        .onDisappear {
+            hideTrayWorkItem?.cancel()
+            clipboard.flushPendingEditSync()
+        }
     }
 
-    private var historyList: some View {
+    // MARK: - Main workspace
+
+    private var mainWorkspace: some View {
         VStack(spacing: 0) {
-            HStack {
-                TextField("Search history", text: $searchText)
-                    .textFieldStyle(.roundedBorder)
+            toolbar
+            Divider()
+            statsFooter
+            Divider()
+            editor
+        }
+    }
+
+    private var toolbar: some View {
+        HStack(spacing: 8) {
+            Text("Clipboard")
+                .font(.headline)
+            languagePill
+            if clipboard.isPaused {
+                Text("History paused")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Toggle("Wrap", isOn: $wordWrap)
+                .toggleStyle(.checkbox)
+            Button("Format") {
+                formatCurrent()
+            }
+            .help("Format current clipboard")
+            Button("Compact") {
+                compactCurrent()
+            }
+            .help("Compact / minify current clipboard")
+            Button("Stage in Scratchpad") {
+                onStageInScratchpad(clipboard.currentText)
+                onNavigateScratchpad()
+            }
+            Button("Save as Cheatsheet") {
+                let title = "From Clipboard \(Date().formatted(date: .numeric, time: .shortened))"
+                _ = cheatsheets.add(title: title, body: clipboard.currentText)
+                statusMessage = "Saved cheatsheet"
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(.bar)
+    }
+
+    private var languagePill: some View {
+        let detected = detectedLanguage
+        let title: String
+        if let languageOverride {
+            title = languageOverride.displayName
+        } else {
+            title = "Auto (\(detected.displayName))"
+        }
+
+        return Menu {
+            Button("Auto (\(detected.displayName))") { languageOverride = nil }
+            Divider()
+            ForEach(SyntaxLanguage.allCases) { language in
+                Button(language.displayName) { languageOverride = language }
+            }
+        } label: {
+            Text(title)
+                .font(.caption.weight(.medium))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(Brand.emerald.opacity(0.14))
+                .foregroundStyle(Brand.emerald)
+                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+        }
+        .menuStyle(.borderlessButton)
+        .help("Syntax language")
+    }
+
+    private var editor: some View {
+        MonospaceEditorView(
+            text: currentTextBinding,
+            isEditable: true,
+            fontSize: settings.fontSize,
+            wordWrap: wordWrap,
+            showLineNumbers: settings.lineNumbersDefault,
+            language: resolvedLanguage,
+            onSelectionStats: { selectionStats = $0 }
+        )
+    }
+
+    private var currentTextBinding: Binding<String> {
+        Binding(
+            get: { clipboard.currentText },
+            set: { clipboard.updateCurrentTextFromEditor($0) }
+        )
+    }
+
+    private var statsFooter: some View {
+        let stats = selectionStats ?? TextStats.measure(clipboard.currentText)
+        return StatsBarView(
+            stats: stats,
+            kind: ContentDetector.detect(clipboard.currentText)
+        )
+    }
+
+    private var detectedLanguage: SyntaxLanguage {
+        SyntaxLanguage.detect(fileName: nil, content: clipboard.currentText)
+    }
+
+    private var resolvedLanguage: SyntaxLanguage {
+        languageOverride ?? detectedLanguage
+    }
+
+    private var formatContext: FormatCoordinator.Context {
+        FormatCoordinator.Context.from(settings: settings, formatters: formatters)
+    }
+
+    private func formatCurrent() {
+        do {
+            let result = try FormatCoordinator.format(
+                clipboard.currentText,
+                languageHint: languageOverride,
+                context: formatContext
+            )
+            clipboard.replaceCurrentText(result.output)
+            statusMessage = result.message ?? "Formatted"
+        } catch {
+            statusMessage = error.localizedDescription
+        }
+    }
+
+    private func compactCurrent() {
+        do {
+            let result = try FormatCoordinator.compact(
+                clipboard.currentText,
+                languageHint: languageOverride,
+                context: formatContext
+            )
+            clipboard.replaceCurrentText(result.output)
+            statusMessage = result.message ?? "Compacted"
+        } catch {
+            statusMessage = error.localizedDescription
+        }
+    }
+
+    // MARK: - History tray
+
+    private var edgeHoverHandle: some View {
+        HStack(spacing: 0) {
+            Spacer(minLength: 0)
+            ZStack {
+                Color.clear
+                    .frame(width: edgeHitWidth)
+                    .contentShape(Rectangle())
+                Capsule()
+                    .fill(Brand.emerald.opacity(trayExpanded ? 0.55 : 0.28))
+                    .frame(width: 4, height: 44)
+                    .padding(.trailing, 4)
+            }
+            .frame(width: edgeHitWidth)
+            .frame(maxHeight: .infinity)
+            .help("Hover for clipboard history")
+        }
+        .allowsHitTesting(!trayExpanded)
+    }
+
+    private var historyTray: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Text("History")
+                    .font(.headline)
+                Spacer()
                 Button {
                     clipboard.togglePaused()
-                    statusMessage = clipboard.isPaused ? "Clipboard history paused" : "Clipboard history resumed"
+                    statusMessage = clipboard.isPaused
+                        ? "Clipboard history paused"
+                        : "Clipboard history resumed"
                 } label: {
                     Image(systemName: clipboard.isPaused ? "play.fill" : "pause.fill")
                 }
                 .help(clipboard.isPaused ? "Resume monitoring" : "Pause monitoring")
                 .buttonStyle(.borderless)
             }
-            .padding(10)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
 
-            List(selection: Binding(
-                get: { clipboard.selectedID },
-                set: { clipboard.select($0) }
-            )) {
-                Section("Live") {
-                    liveRow
-                }
-                Section("History") {
+            TextField("Search history", text: $searchText)
+                .textFieldStyle(.roundedBorder)
+                .padding(.horizontal, 12)
+                .padding(.bottom, 8)
+
+            Divider()
+
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
                     if clipboard.filteredEntries.isEmpty {
                         Text("No clipboard history yet")
                             .foregroundStyle(.secondary)
                             .font(.caption)
+                            .padding(12)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     } else {
                         ForEach(clipboard.filteredEntries) { entry in
                             historyRow(entry)
-                                .tag(entry.id)
+                                .background(
+                                    previewedID == entry.id
+                                        ? Brand.emerald.opacity(0.14)
+                                        : Color.clear
+                                )
+                                .contentShape(Rectangle())
+                                .onHover { hovering in
+                                    if hovering {
+                                        previewedID = entry.id
+                                    }
+                                }
+                                .highPriorityGesture(
+                                    TapGesture(count: 2).onEnded { _ in
+                                        promote(entry)
+                                    }
+                                )
+                                .onTapGesture {
+                                    previewedID = entry.id
+                                }
                                 .contextMenu {
+                                    Button("Copy to Clipboard") {
+                                        promote(entry)
+                                    }
                                     Button(entry.isPinned ? "Unpin" : "Pin") {
                                         clipboard.togglePin(entry.id)
-                                    }
-                                    Button("Copy") {
-                                        clipboard.copyToPasteboard(entry.text)
-                                        statusMessage = "Copied"
                                     }
                                     Button("Stage in Scratchpad") {
                                         onStageInScratchpad(entry.text)
                                     }
                                     Divider()
                                     Button("Delete", role: .destructive) {
+                                        if previewedID == entry.id {
+                                            previewedID = nil
+                                        }
                                         clipboard.delete(entry.id)
                                     }
                                 }
@@ -81,8 +321,8 @@ struct ClipboardView: View {
                     }
                 }
             }
-            .listStyle(.sidebar)
 
+            Divider()
             HStack {
                 Button("Clear Unpinned") {
                     clipboard.clearUnpinned()
@@ -91,38 +331,17 @@ struct ClipboardView: View {
                 .disabled(clipboard.entries.allSatisfy(\.isPinned))
                 Spacer()
             }
-            .padding(8)
+            .padding(10)
         }
-        .background(Color(nsColor: .controlBackgroundColor))
-    }
-
-    private var liveRow: some View {
-        Button {
-            clipboard.refreshFromPasteboard(force: true)
-            clipboard.select(nil)
-        } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Image(systemName: "dot.radiowaves.left.and.right")
-                        .foregroundStyle(Brand.emerald)
-                    Text("Current Clipboard")
-                        .fontWeight(.semibold)
-                    Spacer()
-                    if clipboard.isPaused {
-                        Text("Paused")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                Text(clipboard.currentText.isEmpty ? "(empty)" : preview(clipboard.currentText))
-                    .font(.system(.caption, design: .monospaced))
-                    .lineLimit(2)
-                    .foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
+        .frame(width: trayWidth)
+        .frame(maxHeight: .infinity)
+        .background(.regularMaterial)
+        .overlay(alignment: .leading) {
+            Rectangle()
+                .fill(Color.primary.opacity(0.08))
+                .frame(width: 1)
         }
-        .buttonStyle(.plain)
+        .shadow(color: .black.opacity(trayExpanded ? 0.18 : 0), radius: 12, x: -4, y: 0)
     }
 
     private func historyRow(_ entry: ClipboardEntry) -> some View {
@@ -144,118 +363,117 @@ struct ClipboardView: View {
             Text(entry.preview)
                 .font(.system(.caption, design: .monospaced))
                 .lineLimit(2)
+                .foregroundStyle(.primary)
             if let source = entry.sourceAppName {
                 Text(source)
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
             }
         }
-        .padding(.vertical, 2)
-    }
-
-    private var inspector: some View {
-        let text = displayedText
-        let kind = ContentDetector.detect(text)
-        let detected = SyntaxLanguage.detect(fileName: nil, content: text)
-        let language = languageOverride ?? detected
-        let stats = TextStats.measure(text)
-
-        return VStack(spacing: 0) {
-            toolbar(for: text, kind: kind)
-            Divider()
-            HStack(spacing: 8) {
-                StatsBarView(
-                    stats: stats,
-                    timestamp: clipboard.selectedEntry?.capturedAt,
-                    sourceAppName: clipboard.selectedEntry?.sourceAppName,
-                    kind: kind
-                )
-                languagePill(detected: detected)
-            }
-            .padding(.trailing, 10)
-            Divider()
-            HighlightedTextView(text: text, language: language, fontSize: settings.fontSize)
-        }
-    }
-
-    private func languagePill(detected: SyntaxLanguage) -> some View {
-        let title: String
-        if let languageOverride {
-            title = languageOverride.displayName
-        } else {
-            title = "Auto (\(detected.displayName))"
-        }
-        return Menu {
-            Button("Auto (\(detected.displayName))") { languageOverride = nil }
-            Divider()
-            ForEach(SyntaxLanguage.allCases) { language in
-                Button(language.displayName) { languageOverride = language }
-            }
-        } label: {
-            Text(title)
-                .font(.caption.weight(.medium))
-                .padding(.horizontal, 8)
-                .padding(.vertical, 2)
-                .background(Brand.emerald.opacity(0.14))
-                .foregroundStyle(Brand.emerald)
-                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-        }
-        .menuStyle(.borderlessButton)
-        .help("Syntax language")
-    }
-
-    private var displayedText: String {
-        if let selected = clipboard.selectedEntry {
-            return selected.text
-        }
-        return clipboard.currentText
-    }
-
-    private func toolbar(for text: String, kind: ContentKind) -> some View {
-        HStack(spacing: 8) {
-            Text("Clipboard")
-                .font(.headline)
-            Spacer()
-            Button("Copy") {
-                clipboard.copyToPasteboard(text)
-                statusMessage = "Copied to clipboard"
-            }
-            Button("Format & Copy") {
-                formatAndCopy(text)
-            }
-            Button("Stage in Scratchpad") {
-                onStageInScratchpad(text)
-                onNavigateScratchpad()
-            }
-            Button("Save as Cheatsheet") {
-                let title = "From Clipboard \(Date().formatted(date: .numeric, time: .shortened))"
-                _ = cheatsheets.add(title: title, body: text)
-                statusMessage = "Saved cheatsheet"
-            }
-        }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .background(.bar)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func formatAndCopy(_ text: String) {
-        let context = FormatCoordinator.Context.from(settings: settings, formatters: formatters)
-        do {
-            let result = try FormatCoordinator.format(
-                text,
-                languageHint: languageOverride,
-                context: context
+    // MARK: - Preview
+
+    private var previewedEntry: ClipboardEntry? {
+        if let previewedID,
+           let match = clipboard.entries.first(where: { $0.id == previewedID }) {
+            return match
+        }
+        return nil
+    }
+
+    private func historyPreview(_ entry: ClipboardEntry) -> some View {
+        let detected = SyntaxLanguage.detect(fileName: nil, content: entry.text)
+        let language = languageOverride ?? detected
+        let stats = TextStats.measure(entry.text)
+
+        return VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Preview")
+                        .font(.headline)
+                    HStack(spacing: 8) {
+                        Text(entry.contentKind.badgeTitle)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(Brand.emerald)
+                        Text(entry.capturedAt, style: .time)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        Text("\(stats.characters) chars")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        Text(detected.displayName)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        if let source = entry.sourceAppName {
+                            Text(source)
+                                .font(.caption2)
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+                }
+                Spacer()
+                Button("Copy to Clipboard") {
+                    promote(entry)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(Brand.emerald)
+                .keyboardShortcut(.defaultAction)
+            }
+            .padding(12)
+
+            Divider()
+
+            HighlightedTextView(
+                text: entry.text,
+                language: language,
+                fontSize: max(11, settings.fontSize - 1)
             )
-            clipboard.copyToPasteboard(result.output)
-            statusMessage = result.message ?? "Formatted & copied"
-        } catch {
-            statusMessage = error.localizedDescription
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .frame(width: previewWidth)
+        .frame(maxHeight: .infinity)
+        .background(.regularMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+        )
+        .shadow(color: .black.opacity(0.16), radius: 16, x: -2, y: 4)
+    }
+
+    private func promote(_ entry: ClipboardEntry) {
+        if clipboard.promoteFromHistory(entry.id) {
+            previewedID = nil
+            statusMessage = "Copied to clipboard"
         }
     }
 
-    private func preview(_ text: String) -> String {
-        let collapsed = text.replacingOccurrences(of: "\n", with: " ")
-        if collapsed.count <= 80 { return collapsed }
-        return String(collapsed.prefix(80)) + "…"
+    // MARK: - Tray hover state
+
+    private func updateTrayVisibility() {
+        let shouldShow = pointerOverEdge || pointerOverTray || pointerOverPreview
+        if shouldShow {
+            hideTrayWorkItem?.cancel()
+            hideTrayWorkItem = nil
+            withAnimation(.easeInOut(duration: 0.2)) {
+                trayExpanded = true
+            }
+            return
+        }
+
+        hideTrayWorkItem?.cancel()
+        let work = DispatchWorkItem {
+            withAnimation(.easeInOut(duration: 0.2)) {
+                trayExpanded = false
+            }
+            // Keep last previewedID so reopening feels continuous; clear if desired:
+            // previewedID = nil
+        }
+        hideTrayWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + hoverExitGrace, execute: work)
     }
 }

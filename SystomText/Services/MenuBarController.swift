@@ -143,7 +143,7 @@ final class MenuBarController: NSObject {
     @objc private func handleDecodeJWT() {
         do {
             let result = try TextTransformEngine.apply(.jwtDecode, to: clipboard.currentText)
-            clipboard.copyToPasteboard(result.output)
+            clipboard.replaceCurrentText(result.output)
             _ = scratchpad.pasteFromClipboard(result.output)
             openMainWindow()
             NotificationCenter.default.post(
@@ -170,15 +170,14 @@ final class MenuBarController: NSObject {
 
     @objc private func handleCopyRecent(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String,
-              let id = UUID(uuidString: raw),
-              let entry = clipboard.entries.first(where: { $0.id == id }) else { return }
-        clipboard.copyToPasteboard(entry.text)
+              let id = UUID(uuidString: raw) else { return }
+        _ = clipboard.promoteFromHistory(id)
     }
 
     private func transformClipboard(_ id: TextTransformID) {
         do {
             let result = try TextTransformEngine.apply(id, to: clipboard.currentText)
-            clipboard.copyToPasteboard(result.output)
+            clipboard.replaceCurrentText(result.output)
         } catch {
             NSSound.beep()
         }

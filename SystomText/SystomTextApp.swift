@@ -96,7 +96,7 @@ struct SystomTextApp: App {
                 }
                 Button("Pretty-Print Clipboard JSON") {
                     if let result = try? TextTransformEngine.apply(.jsonPrettySorted, to: clipboard.currentText) {
-                        clipboard.copyToPasteboard(result.output)
+                        clipboard.replaceCurrentText(result.output)
                     }
                 }
             }

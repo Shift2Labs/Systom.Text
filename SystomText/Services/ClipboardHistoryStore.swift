@@ -4,7 +4,7 @@ import Foundation
 /// One captured clipboard text snapshot.
 struct ClipboardEntry: Identifiable, Equatable, Codable {
     let id: UUID
-    let text: String
+    var text: String
     let capturedAt: Date
     var isPinned: Bool
     var sourceAppName: String?
@@ -61,6 +61,10 @@ final class ClipboardHistoryStore: ObservableObject {
     private var lastChangeCount: Int = -1
     private var timer: Timer?
     private let fileURL: URL
+    private let editSyncDelay: TimeInterval
+    private var editSyncWorkItem: DispatchWorkItem?
+    /// History entry updated in place while the user edits the current clipboard.
+    private var activeEditEntryID: UUID?
     private let encoder: JSONEncoder = {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -79,7 +83,8 @@ final class ClipboardHistoryStore: ObservableObject {
         maxEntries: Int = 200,
         retentionDays: Int = 30,
         ignoredBundleIDs: [String] = ClipboardPrivacy.defaultIgnoredBundleIDs,
-        historyEnabled: Bool = true
+        historyEnabled: Bool = true,
+        editSyncDelay: TimeInterval = 0.3
     ) {
         self.settings = settings
         self.maxEntries = settings?.maxHistoryItems ?? maxEntries
@@ -87,10 +92,10 @@ final class ClipboardHistoryStore: ObservableObject {
         self.ignoredBundleIDs = settings?.ignoredBundleIDs ?? ignoredBundleIDs
         self.historyEnabled = settings?.historyEnabled ?? historyEnabled
         self.isPaused = settings?.monitoringPaused ?? false
+        self.editSyncDelay = editSyncDelay
         self.fileURL = fileURL ?? Self.defaultFileURL()
         load()
         pruneExpired()
-        selectedID = entries.first?.id
     }
 
     var selectedEntry: ClipboardEntry? {
@@ -153,6 +158,7 @@ final class ClipboardHistoryStore: ObservableObject {
     func stopMonitoring() {
         timer?.invalidate()
         timer = nil
+        flushPendingEditSync()
     }
 
     func togglePaused() {
@@ -177,9 +183,11 @@ final class ClipboardHistoryStore: ObservableObject {
         }
 
         let text = board.string(forType: .string) ?? ""
+        cancelPendingEditSync()
+        activeEditEntryID = nil
         currentText = text
         guard historyEnabled, !isPaused, !text.isEmpty else { return }
-        if entries.first?.text == text { return }
+        if newestEntry?.text == text { return }
 
         let entry = ClipboardEntry(
             text: text,
@@ -187,18 +195,57 @@ final class ClipboardHistoryStore: ObservableObject {
             sourceBundleID: bundleID
         )
         entries.insert(entry, at: 0)
-        selectedID = entry.id
         pruneExpired()
         trimToMax()
         save()
     }
 
+    /// Writes text to the pasteboard and makes it the current clipboard without
+    /// inserting a duplicate history entry (poller echo is suppressed via changeCount).
     func copyToPasteboard(_ text: String) {
-        let board = NSPasteboard.general
-        board.clearContents()
-        board.setString(text, forType: .string)
-        lastChangeCount = board.changeCount
+        cancelPendingEditSync()
+        activeEditEntryID = nil
+        writeToPasteboard(text)
         currentText = text
+    }
+
+    /// Promotes a history item to the live clipboard / main editor.
+    @discardableResult
+    func promoteFromHistory(_ id: UUID) -> Bool {
+        guard let entry = entries.first(where: { $0.id == id }) else { return false }
+        copyToPasteboard(entry.text)
+        selectedID = nil
+        return true
+    }
+
+    /// Updates the current clipboard from the in-app editor.
+    /// Debounces pasteboard writes and revises the active/latest history entry in place
+    /// so keystrokes do not spam history.
+    func updateCurrentTextFromEditor(_ text: String) {
+        let previous = currentText
+        guard text != previous else { return }
+        currentText = text
+        reviseActiveHistoryEntry(from: previous, to: text)
+        scheduleEditSync()
+    }
+
+    /// Immediately applies a transformed/formatted value as the current clipboard.
+    func replaceCurrentText(_ text: String) {
+        let previous = currentText
+        guard text != previous else { return }
+        currentText = text
+        reviseActiveHistoryEntry(from: previous, to: text)
+        cancelPendingEditSync()
+        writeToPasteboard(text)
+        save()
+    }
+
+    /// Flushes any debounced editor → pasteboard sync (tests / shutdown).
+    func flushPendingEditSync() {
+        guard editSyncWorkItem != nil else { return }
+        cancelPendingEditSync()
+        writeToPasteboard(currentText)
+        save()
     }
 
     func togglePin(_ id: UUID) {
@@ -210,7 +257,10 @@ final class ClipboardHistoryStore: ObservableObject {
     func delete(_ id: UUID) {
         entries.removeAll { $0.id == id }
         if selectedID == id {
-            selectedID = entries.first?.id
+            selectedID = nil
+        }
+        if activeEditEntryID == id {
+            activeEditEntryID = nil
         }
         save()
     }
@@ -218,7 +268,10 @@ final class ClipboardHistoryStore: ObservableObject {
     func clearUnpinned() {
         entries.removeAll { !$0.isPinned }
         if let selectedID, !entries.contains(where: { $0.id == selectedID }) {
-            self.selectedID = entries.first?.id
+            self.selectedID = nil
+        }
+        if let activeEditEntryID, !entries.contains(where: { $0.id == activeEditEntryID }) {
+            self.activeEditEntryID = nil
         }
         save()
     }
@@ -232,7 +285,10 @@ final class ClipboardHistoryStore: ObservableObject {
         sourceAppName: String? = nil
     ) {
         guard !text.isEmpty else { return }
-        if entries.first?.text == text { return }
+        if newestEntry?.text == text {
+            currentText = text
+            return
+        }
         let entry = ClipboardEntry(
             text: text,
             capturedAt: date,
@@ -242,7 +298,7 @@ final class ClipboardHistoryStore: ObservableObject {
         )
         entries.insert(entry, at: 0)
         currentText = text
-        selectedID = entry.id
+        activeEditEntryID = nil
         pruneExpired()
         trimToMax()
         save()
@@ -260,6 +316,8 @@ final class ClipboardHistoryStore: ObservableObject {
     func clear() {
         entries.removeAll()
         selectedID = nil
+        activeEditEntryID = nil
+        cancelPendingEditSync()
         save()
     }
 
@@ -287,6 +345,68 @@ final class ClipboardHistoryStore: ObservableObject {
         } catch {
             // Persistence failures are non-fatal; keep in-memory state.
         }
+    }
+
+    // MARK: - Private
+
+    private var newestEntry: ClipboardEntry? {
+        entries.max(by: { $0.capturedAt < $1.capturedAt })
+    }
+
+    private func reviseActiveHistoryEntry(from previous: String, to text: String) {
+        guard historyEnabled, !isPaused else { return }
+
+        if let activeID = activeEditEntryID,
+           let index = entries.firstIndex(where: { $0.id == activeID }) {
+            entries[index].text = text
+            return
+        }
+
+        // Only revise the most recent capture in place so older history stays intact
+        // (e.g. after promoting a past item, the next edit starts a new snapshot).
+        if let newest = newestEntry,
+           newest.text == previous,
+           !previous.isEmpty,
+           let index = entries.firstIndex(where: { $0.id == newest.id }) {
+            entries[index].text = text
+            activeEditEntryID = newest.id
+            return
+        }
+
+        // No matching latest snapshot (empty → first edit, or edit after promote):
+        // create one active entry instead of spamming on later keystrokes.
+        guard !text.isEmpty else { return }
+        let entry = ClipboardEntry(text: text)
+        entries.insert(entry, at: 0)
+        activeEditEntryID = entry.id
+        pruneExpired()
+        trimToMax()
+    }
+
+    private func scheduleEditSync() {
+        cancelPendingEditSync()
+        let work = DispatchWorkItem { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                self.editSyncWorkItem = nil
+                self.writeToPasteboard(self.currentText)
+                self.save()
+            }
+        }
+        editSyncWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + editSyncDelay, execute: work)
+    }
+
+    private func cancelPendingEditSync() {
+        editSyncWorkItem?.cancel()
+        editSyncWorkItem = nil
+    }
+
+    private func writeToPasteboard(_ text: String) {
+        let board = NSPasteboard.general
+        board.clearContents()
+        board.setString(text, forType: .string)
+        lastChangeCount = board.changeCount
     }
 
     private func pruneExpired() {

@@ -137,7 +137,7 @@ struct ContentView: View {
     private var activeBufferText: String {
         switch section {
         case .clipboard:
-            return clipboard.selectedEntry?.text ?? clipboard.currentText
+            return clipboard.currentText
         case .scratchpad:
             return scratchpad.selectedDocument?.body ?? ""
         case .cheatsheets:
@@ -148,8 +148,8 @@ struct ContentView: View {
     private func applyPaletteResult(_ text: String) {
         switch section {
         case .clipboard:
-            clipboard.copyToPasteboard(text)
-            statusMessage = "Transformed & copied"
+            clipboard.replaceCurrentText(text)
+            statusMessage = "Transformed & applied"
         case .scratchpad:
             if let id = scratchpad.selectedID {
                 scratchpad.updateBody(text, for: id)
