@@ -6,7 +6,9 @@ import Foundation
 enum ClipboardHistoryTrayModel {
     static let trayWidth: CGFloat = 280
     static let previewWidth: CGFloat = 360
-    static let edgeHitWidth: CGFloat = 14
+    /// Compact History pill docked on the trailing edge (not a full-height strip).
+    static let pillWidth: CGFloat = 28
+    static let pillHeight: CGFloat = 84
     static let hoverExitGrace: TimeInterval = 0.3
     static let previewVerticalInset: CGFloat = 16
     static let previewTrailingGap: CGFloat = 8
@@ -53,11 +55,6 @@ enum ClipboardHistoryTrayModel {
         if trayVisible {
             let trayMinX = width - trayWidth
             if point.x >= trayMinX {
-                // Trailing strip stays classified as the pill so hover keep-alive
-                // still works when the pointer rests on the edge handle.
-                if !metrics.isAnchored, point.x >= width - edgeHitWidth {
-                    return .historyPill
-                }
                 return .historyTray
             }
 
@@ -70,8 +67,9 @@ enum ClipboardHistoryTrayModel {
             return .mainWorkspace
         }
 
-        // Collapsed hover mode: only the right-edge pill is special.
-        if point.x >= width - edgeHitWidth {
+        // Collapsed hover mode: only the compact right-edge pill is special —
+        // never a full-height strip or wide invisible tray column.
+        if pillFrame(containerWidth: width, containerHeight: height).contains(point) {
             return .historyPill
         }
         return .mainWorkspace
@@ -87,12 +85,13 @@ enum ClipboardHistoryTrayModel {
         )
     }
 
+    /// Bounded, vertically centered pill frame — the sole collapsed hover hit target.
     static func pillFrame(containerWidth: CGFloat, containerHeight: CGFloat) -> CGRect {
         CGRect(
-            x: containerWidth - edgeHitWidth,
-            y: 0,
-            width: edgeHitWidth,
-            height: containerHeight
+            x: containerWidth - pillWidth,
+            y: max(0, (containerHeight - pillHeight) / 2),
+            width: pillWidth,
+            height: min(pillHeight, containerHeight)
         )
     }
 
@@ -169,7 +168,7 @@ enum ClipboardHistoryTrayModel {
     }
 
     /// Pill accepts pointer events only while collapsed. Once the tray is open, the
-    /// tray itself owns the trailing strip so rows / buttons remain clickable.
+    /// tray itself owns the trailing column so rows / buttons remain clickable.
     static func pillAllowsHitTesting(isAnchored: Bool, isTrayExpanded: Bool) -> Bool {
         showsHoverPill(isAnchored: isAnchored) && !isTrayExpanded
     }
