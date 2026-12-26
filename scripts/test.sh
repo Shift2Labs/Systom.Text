@@ -36,6 +36,7 @@ swiftc \
   -framework ServiceManagement \
   -o "$OUT" \
   Tests/SystomTextLogicTests.swift \
+  Tests/ClipboardHistoryTrayLogicTests.swift \
   "${LOGIC_SOURCES[@]}" \
   "${SYNTAX_SOURCES[@]}"
 
