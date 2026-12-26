@@ -28,7 +28,8 @@ struct ClipboardView: View {
 
     private var trayWidth: CGFloat { ClipboardHistoryTrayModel.trayWidth }
     private var previewWidth: CGFloat { ClipboardHistoryTrayModel.previewWidth }
-    private var edgeHitWidth: CGFloat { ClipboardHistoryTrayModel.edgeHitWidth }
+    private var pillWidth: CGFloat { ClipboardHistoryTrayModel.pillWidth }
+    private var pillHeight: CGFloat { ClipboardHistoryTrayModel.pillHeight }
     private var hoverExitGrace: TimeInterval { ClipboardHistoryTrayModel.hoverExitGrace }
 
     private var isAnchored: Bool { settings.historyTrayAnchored }
@@ -128,21 +129,39 @@ struct ClipboardView: View {
                     }
             }
 
-            historyTray
-                .offset(x: trayExpanded ? 0 : trayWidth)
-                .allowsHitTesting(trayExpanded)
-                .animation(.easeInOut(duration: 0.2), value: trayExpanded)
-                .onHover { hovering in
-                    pointerOverTray = hovering
-                    updateTrayVisibility()
-                }
+            // Mount the tray only while expanded so a collapsed/offset tray cannot
+            // keep a ~280pt-wide .onHover hit area over the editor and toolbar.
+            if trayExpanded {
+                historyTray
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                    .onHover { hovering in
+                        pointerOverTray = hovering
+                        updateTrayVisibility()
+                    }
+            }
 
-            // Narrow trailing pill only — must NOT span the full main panel.
-            edgeHoverHandle
-                .onHover { hovering in
-                    pointerOverPill = hovering
-                    updateTrayVisibility()
-                }
+            // Compact trailing pill only — bounded frame, never full-height/full-width.
+            if ClipboardHistoryTrayModel.pillAllowsHitTesting(
+                isAnchored: false,
+                isTrayExpanded: trayExpanded
+            ) {
+                historyHoverPill
+                    .transition(.opacity)
+                    .onHover { hovering in
+                        pointerOverPill = hovering
+                        updateTrayVisibility()
+                    }
+                    .onTapGesture {
+                        pointerOverPill = true
+                        updateTrayVisibility()
+                    }
+            }
+        }
+        .onChange(of: trayExpanded) { _, expanded in
+            if !expanded {
+                pointerOverTray = false
+                pointerOverPreview = false
+            }
         }
     }
 
@@ -291,28 +310,34 @@ struct ClipboardView: View {
 
     // MARK: - History tray
 
-    /// Hit target is only the trailing `edgeHitWidth` strip — never a full-width overlay.
-    private var edgeHoverHandle: some View {
-        ZStack {
-            Color.clear
-                .frame(width: edgeHitWidth)
-                .frame(maxHeight: .infinity)
-                .contentShape(Rectangle())
-            Capsule()
-                .fill(Brand.emerald.opacity(trayExpanded ? 0.55 : 0.28))
-                .frame(width: 4, height: 44)
-                .padding(.trailing, 4)
+    /// Compact right-edge History pill — sole collapsed hover/click reveal target.
+    /// Frame matches `ClipboardHistoryTrayModel.pillFrame` (not a full-height strip).
+    private var historyHoverPill: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "clock.arrow.circlepath")
+                .font(.system(size: 14, weight: .semibold))
+            Text("History")
+                .font(.system(size: 9, weight: .bold))
+                .tracking(0.6)
+                .fixedSize()
+                .rotationEffect(.degrees(-90))
+                .frame(width: 12, height: 44)
         }
-        .frame(width: edgeHitWidth)
-        .frame(maxHeight: .infinity)
-        .help("Hover for clipboard history")
-        .opacity(ClipboardHistoryTrayModel.showsHoverPill(isAnchored: isAnchored) ? 1 : 0)
-        .allowsHitTesting(
-            ClipboardHistoryTrayModel.pillAllowsHitTesting(
-                isAnchored: isAnchored,
-                isTrayExpanded: trayExpanded
-            )
-        )
+        .foregroundStyle(Brand.emerald)
+        .frame(width: pillWidth, height: pillHeight)
+        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.94))
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(Brand.emerald.opacity(0.55), lineWidth: 1)
+        }
+        .shadow(color: .black.opacity(0.12), radius: 4, x: -1, y: 1)
+        .help("Hover or click for clipboard history")
+        .accessibilityLabel("Clipboard history")
+        .accessibilityHint("Shows clipboard history")
     }
 
     private var historyTray: some View {
