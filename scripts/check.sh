@@ -51,6 +51,7 @@ date > "${OUT}.stamp"
 
 echo "==> Workflow action pins (Node 24+)"
 # Fail if we regress to known Node-20-only majors.
+# Org reusable workflows (Shift2Labs/.github/.github/workflows/*@main) are allowed.
 if grep -E 'actions/checkout@v4|actions/upload-artifact@v4|softprops/action-gh-release@v2' \
   .github/workflows/*.yml; then
   echo "error: workflow still pins Node-20-era action majors" >&2
