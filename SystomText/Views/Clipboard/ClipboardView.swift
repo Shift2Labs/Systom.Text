@@ -1,3 +1,6 @@
+#if canImport(SystomSyntax)
+import SystomSyntax
+#endif
 import SwiftUI
 
 struct ClipboardView: View {
@@ -5,12 +8,14 @@ struct ClipboardView: View {
     @EnvironmentObject private var scratchpad: ScratchpadStore
     @EnvironmentObject private var cheatsheets: CheatsheetStore
     @EnvironmentObject private var settings: SettingsStore
+    @EnvironmentObject private var formatters: FormatterStore
 
     @Binding var statusMessage: String?
     var onStageInScratchpad: (String) -> Void
     var onNavigateScratchpad: () -> Void
 
     @State private var searchText = ""
+    @State private var languageOverride: SyntaxLanguage?
 
     var body: some View {
         HSplitView {
@@ -151,20 +156,52 @@ struct ClipboardView: View {
     private var inspector: some View {
         let text = displayedText
         let kind = ContentDetector.detect(text)
+        let detected = SyntaxLanguage.detect(fileName: nil, content: text)
+        let language = languageOverride ?? detected
         let stats = TextStats.measure(text)
 
         return VStack(spacing: 0) {
             toolbar(for: text, kind: kind)
             Divider()
-            StatsBarView(
-                stats: stats,
-                timestamp: clipboard.selectedEntry?.capturedAt,
-                sourceAppName: clipboard.selectedEntry?.sourceAppName,
-                kind: kind
-            )
+            HStack(spacing: 8) {
+                StatsBarView(
+                    stats: stats,
+                    timestamp: clipboard.selectedEntry?.capturedAt,
+                    sourceAppName: clipboard.selectedEntry?.sourceAppName,
+                    kind: kind
+                )
+                languagePill(detected: detected)
+            }
+            .padding(.trailing, 10)
             Divider()
-            HighlightedTextView(text: text, kind: kind, fontSize: settings.fontSize)
+            HighlightedTextView(text: text, language: language, fontSize: settings.fontSize)
         }
+    }
+
+    private func languagePill(detected: SyntaxLanguage) -> some View {
+        let title: String
+        if let languageOverride {
+            title = languageOverride.displayName
+        } else {
+            title = "Auto (\(detected.displayName))"
+        }
+        return Menu {
+            Button("Auto (\(detected.displayName))") { languageOverride = nil }
+            Divider()
+            ForEach(SyntaxLanguage.allCases) { language in
+                Button(language.displayName) { languageOverride = language }
+            }
+        } label: {
+            Text(title)
+                .font(.caption.weight(.medium))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 2)
+                .background(Brand.emerald.opacity(0.14))
+                .foregroundStyle(Brand.emerald)
+                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+        }
+        .menuStyle(.borderlessButton)
+        .help("Syntax language")
     }
 
     private var displayedText: String {
@@ -202,13 +239,17 @@ struct ClipboardView: View {
     }
 
     private func formatAndCopy(_ text: String) {
+        let context = FormatCoordinator.Context.from(settings: settings, formatters: formatters)
         do {
-            let result = try TextTransformEngine.apply(.autoFormat, to: text)
+            let result = try FormatCoordinator.format(
+                text,
+                languageHint: languageOverride,
+                context: context
+            )
             clipboard.copyToPasteboard(result.output)
             statusMessage = result.message ?? "Formatted & copied"
         } catch {
-            clipboard.copyToPasteboard(text)
-            statusMessage = "Copied (no auto-format available)"
+            statusMessage = error.localizedDescription
         }
     }
 

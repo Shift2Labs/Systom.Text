@@ -1,9 +1,13 @@
+#if canImport(SystomSyntax)
+import SystomSyntax
+#endif
 import SwiftUI
 
 struct ScratchpadView: View {
     @EnvironmentObject private var scratchpad: ScratchpadStore
     @EnvironmentObject private var clipboard: ClipboardHistoryStore
     @EnvironmentObject private var settings: SettingsStore
+    @EnvironmentObject private var formatters: FormatterStore
 
     @Binding var statusMessage: String?
 
@@ -96,6 +100,7 @@ struct ScratchpadView: View {
         HStack(spacing: 8) {
             Text("Scratchpad")
                 .font(.headline)
+            languagePill
             Spacer()
             Toggle("Wrap", isOn: $wordWrap)
                 .toggleStyle(.checkbox)
@@ -119,6 +124,14 @@ struct ScratchpadView: View {
                     .frame(width: 140)
                 }
             }
+            Button("Format") {
+                formatSelected()
+            }
+            .help("Format buffer (shell one-liners, JSON, CLI formatters)")
+            Button("Compact") {
+                compactSelected()
+            }
+            .help("Compact / minify buffer")
             Button("Paste Clipboard → New Tab") {
                 _ = scratchpad.pasteFromClipboard(clipboard.currentText)
                 statusMessage = "Staged clipboard in new tab"
@@ -136,6 +149,39 @@ struct ScratchpadView: View {
         .background(.bar)
     }
 
+    private var languagePill: some View {
+        let detected = detectedLanguage
+        let override = languageOverride
+        let title: String
+        if let override {
+            title = override.displayName
+        } else {
+            title = "Auto (\(detected.displayName))"
+        }
+
+        return Menu {
+            Button("Auto (\(detected.displayName))") {
+                setLanguageOverride(nil)
+            }
+            Divider()
+            ForEach(SyntaxLanguage.allCases) { language in
+                Button(language.displayName) {
+                    setLanguageOverride(language)
+                }
+            }
+        } label: {
+            Text(title)
+                .font(.caption.weight(.medium))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(Brand.emerald.opacity(0.14))
+                .foregroundStyle(Brand.emerald)
+                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+        }
+        .menuStyle(.borderlessButton)
+        .help("Syntax language")
+    }
+
     private var editor: some View {
         MonospaceEditorView(
             text: bindingForSelectedBody,
@@ -143,6 +189,7 @@ struct ScratchpadView: View {
             fontSize: settings.fontSize,
             wordWrap: wordWrap,
             showLineNumbers: lineNumbers,
+            language: resolvedLanguage,
             onSelectionStats: { selectionStats = $0 }
         )
     }
@@ -156,6 +203,61 @@ struct ScratchpadView: View {
                 }
             }
         )
+    }
+
+    private var languageOverride: SyntaxLanguage? {
+        guard let raw = scratchpad.selectedDocument?.languageOverride else { return nil }
+        return SyntaxLanguage(rawValue: raw)
+    }
+
+    private var detectedLanguage: SyntaxLanguage {
+        let body = scratchpad.selectedDocument?.body ?? ""
+        return SyntaxLanguage.detect(fileName: nil, content: body)
+    }
+
+    private var resolvedLanguage: SyntaxLanguage {
+        languageOverride ?? detectedLanguage
+    }
+
+    private func setLanguageOverride(_ language: SyntaxLanguage?) {
+        guard let id = scratchpad.selectedID else { return }
+        scratchpad.updateLanguageOverride(language?.rawValue, for: id)
+    }
+
+    private var formatContext: FormatCoordinator.Context {
+        FormatCoordinator.Context.from(settings: settings, formatters: formatters)
+    }
+
+    private func formatSelected() {
+        guard let id = scratchpad.selectedID,
+              let body = scratchpad.selectedDocument?.body else { return }
+        do {
+            let result = try FormatCoordinator.format(
+                body,
+                languageHint: languageOverride,
+                context: formatContext
+            )
+            scratchpad.updateBody(result.output, for: id)
+            statusMessage = result.message ?? "Formatted"
+        } catch {
+            statusMessage = error.localizedDescription
+        }
+    }
+
+    private func compactSelected() {
+        guard let id = scratchpad.selectedID,
+              let body = scratchpad.selectedDocument?.body else { return }
+        do {
+            let result = try FormatCoordinator.compact(
+                body,
+                languageHint: languageOverride,
+                context: formatContext
+            )
+            scratchpad.updateBody(result.output, for: id)
+            statusMessage = result.message ?? "Compacted"
+        } catch {
+            statusMessage = error.localizedDescription
+        }
     }
 
     private var currentDiff: DiffResult {

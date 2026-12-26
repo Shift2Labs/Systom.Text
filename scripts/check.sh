@@ -11,9 +11,17 @@ test -f SystomText/SystomTextApp.swift
 test -f SystomText.xcodeproj/project.pbxproj
 test -x scripts/package-dmg.sh
 test -x scripts/build.sh
+test -x scripts/ensure-systomsyntax.sh
 test -f SystomText/Resources/AppIcon-1024.png
 test -f SystomText/Resources/AppIcon.icns
 test -f SystomText/Assets.xcassets/AppIcon.appiconset/Contents.json
+
+echo "==> Ensuring SystomSyntax v1.0.0"
+SYNTAX_SOURCES=()
+while IFS= read -r line; do
+  SYNTAX_SOURCES+=("$line")
+done < <("${ROOT}/scripts/ensure-systomsyntax.sh")
+test "${#SYNTAX_SOURCES[@]}" -gt 0
 
 echo "==> Swift syntax / typecheck compile"
 SDK="$(xcrun --show-sdk-path)"
@@ -36,7 +44,8 @@ swiftc -parse-as-library \
   -framework SwiftUI \
   -framework Carbon \
   -framework ServiceManagement \
-  "${SOURCES[@]}"
+  "${SOURCES[@]}" \
+  "${SYNTAX_SOURCES[@]}"
 # typecheck produces no binary; touch a stamp for CI clarity
 date > "${OUT}.stamp"
 

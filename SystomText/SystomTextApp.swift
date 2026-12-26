@@ -7,6 +7,7 @@ struct SystomTextApp: App {
     @StateObject private var clipboard: ClipboardHistoryStore
     @StateObject private var scratchpad: ScratchpadStore
     @StateObject private var cheatsheets: CheatsheetStore
+    @StateObject private var formatters: FormatterStore
 
     @State private var menuBar: MenuBarController?
     @State private var hotkeyManager = GlobalHotkeyManager()
@@ -19,6 +20,7 @@ struct SystomTextApp: App {
         _cheatsheets = StateObject(
             wrappedValue: CheatsheetStore(folderURL: settingsStore.cheatsheetsFolderURL)
         )
+        _formatters = StateObject(wrappedValue: FormatterStore())
     }
 
     var body: some Scene {
@@ -28,6 +30,7 @@ struct SystomTextApp: App {
                 .environmentObject(clipboard)
                 .environmentObject(scratchpad)
                 .environmentObject(cheatsheets)
+                .environmentObject(formatters)
                 .onAppear {
                     bootstrapChrome()
                 }
@@ -104,6 +107,7 @@ struct SystomTextApp: App {
                 .environmentObject(settings)
                 .environmentObject(clipboard)
                 .environmentObject(cheatsheets)
+                .environmentObject(formatters)
         }
     }
 

@@ -37,6 +37,7 @@ enum TextTransformID: String, CaseIterable, Identifiable, Codable {
     case extractEmails
     case countSummary
     case autoFormat
+    case autoCompact
 
     var id: String { rawValue }
 
@@ -75,7 +76,8 @@ enum TextTransformID: String, CaseIterable, Identifiable, Codable {
         case .extractURLs: return "Extract URLs"
         case .extractEmails: return "Extract Emails"
         case .countSummary: return "Word / Line / Key Count"
-        case .autoFormat: return "Auto-Format"
+        case .autoFormat: return "Format"
+        case .autoCompact: return "Compact / Minify"
         }
     }
 
@@ -102,7 +104,8 @@ enum TextTransformID: String, CaseIterable, Identifiable, Codable {
         case .extractURLs: return ["url", "extract"]
         case .extractEmails: return ["email", "extract"]
         case .countSummary: return ["count", "stats", "words"]
-        case .autoFormat: return ["auto", "smart", "format"]
+        case .autoFormat: return ["auto", "smart", "format", "shell", "node", "prettier"]
+        case .autoCompact: return ["compact", "minify", "shell", "one-liner"]
         }
     }
 
@@ -120,7 +123,7 @@ enum TextTransformID: String, CaseIterable, Identifiable, Codable {
             return "Lines & Cleanup"
         case .camelCase, .snakeCase, .kebabCase, .upperCase, .lowerCase, .titleCase:
             return "Case / Identifiers"
-        case .sha256, .extractURLs, .extractEmails, .countSummary, .autoFormat:
+        case .sha256, .extractURLs, .extractEmails, .countSummary, .autoFormat, .autoCompact:
             return "Hashing / Utility"
         }
     }
@@ -139,6 +142,7 @@ enum TextTransformError: Error, Equatable, LocalizedError {
     case invalidXML(String)
     case invalidURLEncoding
     case unsupported
+    case unrecognizedFormat(String)
 
     var errorDescription: String? {
         switch self {
@@ -149,6 +153,7 @@ enum TextTransformError: Error, Equatable, LocalizedError {
         case .invalidXML(let detail): return "Invalid XML: \(detail)"
         case .invalidURLEncoding: return "Could not URL-decode text"
         case .unsupported: return "Unsupported transform"
+        case .unrecognizedFormat(let detail): return detail
         }
     }
 }
@@ -189,7 +194,24 @@ enum TextTransformEngine {
         case .extractURLs: return TransformResult(output: extractURLs(text), message: nil)
         case .extractEmails: return TransformResult(output: extractEmails(text), message: nil)
         case .countSummary: return TransformResult(output: countSummary(text), message: nil)
-        case .autoFormat: return try autoFormat(text)
+        case .autoFormat: return try FormatCoordinator.format(text)
+        case .autoCompact: return try FormatCoordinator.compact(text)
+        }
+    }
+
+    /// Format with configured CLI formatters + indent preference.
+    static func apply(
+        _ id: TextTransformID,
+        to text: String,
+        context: FormatCoordinator.Context
+    ) throws -> TransformResult {
+        switch id {
+        case .autoFormat:
+            return try FormatCoordinator.format(text, context: context)
+        case .autoCompact:
+            return try FormatCoordinator.compact(text, context: context)
+        default:
+            return try apply(id, to: text)
         }
     }
 
@@ -451,24 +473,7 @@ enum TextTransformEngine {
     }
 
     static func autoFormat(_ text: String) throws -> TransformResult {
-        let kind = ContentDetector.detect(text)
-        switch kind {
-        case .json:
-            return try jsonPretty(text, spaces: 2, sortedKeys: true)
-        case .xml:
-            return try xmlPretty(text)
-        case .jwt:
-            return try jwtDecode(text)
-        case .url:
-            if text.contains("%") {
-                return try urlDecode(text)
-            }
-            return TransformResult(output: text, message: "Detected URL — nothing to format")
-        case .base64:
-            return try base64Decode(text)
-        default:
-            throw TextTransformError.unsupported
-        }
+        try FormatCoordinator.format(text)
     }
 
     // MARK: - Internals

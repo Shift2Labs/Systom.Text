@@ -1,13 +1,17 @@
+#if canImport(SystomSyntax)
+import SystomSyntax
+#endif
 import AppKit
 import SwiftUI
 
-/// AppKit `NSTextView` wrapper tuned for code/JSON (no smart quotes / dash / correct).
+/// AppKit `NSTextView` wrapper tuned for code (no smart quotes / dash / correct) with live highlighting.
 struct MonospaceEditorView: NSViewRepresentable {
     @Binding var text: String
     var isEditable: Bool = true
     var fontSize: CGFloat = 13
     var wordWrap: Bool = true
     var showLineNumbers: Bool = true
+    var language: SyntaxLanguage = .plainText
     var onSelectionStats: ((TextStats) -> Void)?
 
     func makeCoordinator() -> Coordinator {
@@ -21,7 +25,7 @@ struct MonospaceEditorView: NSViewRepresentable {
         }
 
         textView.delegate = context.coordinator
-        textView.isRichText = false
+        textView.isRichText = true
         textView.allowsUndo = true
         textView.isAutomaticQuoteSubstitutionEnabled = false
         textView.isAutomaticDashSubstitutionEnabled = false
@@ -36,6 +40,7 @@ struct MonospaceEditorView: NSViewRepresentable {
         textView.textContainerInset = NSSize(width: 8, height: 10)
         textView.string = text
         applyWrap(wordWrap, to: textView, scrollView: scrollView)
+        context.coordinator.applyHighlighting(to: textView)
 
         context.coordinator.textView = textView
         return scrollView
@@ -43,15 +48,33 @@ struct MonospaceEditorView: NSViewRepresentable {
 
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
         guard let textView = scrollView.documentView as? NSTextView else { return }
+        let languageChanged = context.coordinator.parent.language != language
+        let fontChanged = abs(context.coordinator.parent.fontSize - fontSize) > 0.01
         context.coordinator.parent = self
+
         if textView.string != text {
             let selected = textView.selectedRange()
-            textView.string = text
-            let max = (text as NSString).length
-            textView.setSelectedRange(NSRange(location: min(selected.location, max), length: 0))
+            // Replace characters via textStorage so we can recolor without dropping the view.
+            if let storage = textView.textStorage {
+                storage.beginEditing()
+                storage.replaceCharacters(
+                    in: NSRange(location: 0, length: storage.length),
+                    with: text
+                )
+                storage.endEditing()
+            } else {
+                textView.string = text
+            }
+            let maxLength = (text as NSString).length
+            let location = min(selected.location, maxLength)
+            let length = min(selected.length, maxLength - location)
+            textView.setSelectedRange(NSRange(location: location, length: max(0, length)))
+            context.coordinator.applyHighlighting(to: textView)
+        } else if languageChanged || fontChanged {
+            context.coordinator.applyHighlighting(to: textView)
         }
+
         textView.isEditable = isEditable
-        textView.font = NSFont.monospacedSystemFont(ofSize: fontSize, weight: .regular)
         applyWrap(wordWrap, to: textView, scrollView: scrollView)
     }
 
@@ -78,6 +101,7 @@ struct MonospaceEditorView: NSViewRepresentable {
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: MonospaceEditorView
         weak var textView: NSTextView?
+        private var isHighlighting = false
 
         init(parent: MonospaceEditorView) {
             self.parent = parent
@@ -86,12 +110,29 @@ struct MonospaceEditorView: NSViewRepresentable {
         func textDidChange(_ notification: Notification) {
             guard let textView = notification.object as? NSTextView else { return }
             parent.text = textView.string
+            applyHighlighting(to: textView)
             publishSelectionStats(textView)
         }
 
         func textViewDidChangeSelection(_ notification: Notification) {
             guard let textView = notification.object as? NSTextView else { return }
             publishSelectionStats(textView)
+        }
+
+        func applyHighlighting(to textView: NSTextView) {
+            guard !isHighlighting, let storage = textView.textStorage else { return }
+            isHighlighting = true
+            defer { isHighlighting = false }
+            let selected = textView.selectedRange()
+            ContentHighlighting.apply(
+                storage,
+                language: parent.language,
+                fontSize: parent.fontSize
+            )
+            let maxLength = storage.length
+            let location = min(selected.location, maxLength)
+            let length = min(selected.length, maxLength - location)
+            textView.setSelectedRange(NSRange(location: location, length: max(0, length)))
         }
 
         private func publishSelectionStats(_ textView: NSTextView) {
@@ -107,10 +148,10 @@ struct MonospaceEditorView: NSViewRepresentable {
     }
 }
 
-/// Read-only attributed inspector (syntax-colored).
+/// Read-only attributed inspector (syntax-colored via SystomSyntax).
 struct HighlightedTextView: NSViewRepresentable {
     let text: String
-    let kind: ContentKind
+    var language: SyntaxLanguage = .plainText
     var fontSize: CGFloat = 13
 
     func makeNSView(context: Context) -> NSScrollView {
@@ -121,16 +162,35 @@ struct HighlightedTextView: NSViewRepresentable {
         textView.isRichText = true
         textView.textContainerInset = NSSize(width: 8, height: 10)
         textView.textStorage?.setAttributedString(
-            SyntaxHighlighter.highlight(text, kind: kind, fontSize: fontSize)
+            ContentHighlighting.highlight(text, language: language, fontSize: fontSize)
         )
         return scrollView
     }
 
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
         guard let textView = scrollView.documentView as? NSTextView else { return }
-        let attributed = SyntaxHighlighter.highlight(text, kind: kind, fontSize: fontSize)
-        if textView.attributedString().string != attributed.string {
+        let attributed = ContentHighlighting.highlight(text, language: language, fontSize: fontSize)
+        let current = textView.attributedString()
+        if current.string != attributed.string
+            || context.coordinator.lastLanguage != language
+            || abs(context.coordinator.lastFontSize - fontSize) > 0.01 {
             textView.textStorage?.setAttributedString(attributed)
+            context.coordinator.lastLanguage = language
+            context.coordinator.lastFontSize = fontSize
+        }
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(language: language, fontSize: fontSize)
+    }
+
+    final class Coordinator {
+        var lastLanguage: SyntaxLanguage
+        var lastFontSize: CGFloat
+
+        init(language: SyntaxLanguage, fontSize: CGFloat) {
+            self.lastLanguage = language
+            self.lastFontSize = fontSize
         }
     }
 }
