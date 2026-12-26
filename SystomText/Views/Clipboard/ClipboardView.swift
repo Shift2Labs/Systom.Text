@@ -18,25 +18,104 @@ struct ClipboardView: View {
     @State private var wordWrap = true
     @State private var selectionStats: TextStats?
     @State private var trayExpanded = false
-    @State private var pointerOverEdge = false
+    @State private var pointerOverPill = false
     @State private var pointerOverTray = false
     @State private var pointerOverPreview = false
     @State private var hideTrayWorkItem: DispatchWorkItem?
     @State private var previewedID: UUID?
+    @FocusState private var searchFieldFocused: Bool
 
-    private let trayWidth: CGFloat = 280
-    private let previewWidth: CGFloat = 360
-    private let edgeHitWidth: CGFloat = 14
-    private let hoverExitGrace: TimeInterval = 0.3
+    private var trayWidth: CGFloat { ClipboardHistoryTrayModel.trayWidth }
+    private var previewWidth: CGFloat { ClipboardHistoryTrayModel.previewWidth }
+    private var edgeHitWidth: CGFloat { ClipboardHistoryTrayModel.edgeHitWidth }
+    private var hoverExitGrace: TimeInterval { ClipboardHistoryTrayModel.hoverExitGrace }
+
+    private var isAnchored: Bool { settings.historyTrayAnchored }
 
     var body: some View {
+        Group {
+            if isAnchored {
+                anchoredLayout
+            } else {
+                hoverOverlayLayout
+            }
+        }
+        .clipped()
+        .onAppear {
+            wordWrap = settings.wordWrapDefault
+            if isAnchored {
+                trayExpanded = true
+            }
+        }
+        .onChange(of: searchText) { _, value in
+            clipboard.setSearchQuery(value)
+        }
+        .onChange(of: clipboard.currentText) { _, _ in
+            if let previewedID,
+               !clipboard.entries.contains(where: { $0.id == previewedID }) {
+                self.previewedID = nil
+            }
+        }
+        .onChange(of: settings.historyTrayAnchored) { _, anchored in
+            hideTrayWorkItem?.cancel()
+            hideTrayWorkItem = nil
+            if anchored {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    trayExpanded = true
+                }
+            } else {
+                pointerOverPill = false
+                pointerOverTray = false
+                pointerOverPreview = false
+                searchFieldFocused = false
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    trayExpanded = false
+                }
+            }
+        }
+        .onChange(of: searchFieldFocused) { _, _ in
+            updateTrayVisibility()
+        }
+        .onDisappear {
+            hideTrayWorkItem?.cancel()
+            clipboard.flushPendingEditSync()
+        }
+    }
+
+    // MARK: - Layouts
+
+    private var anchoredLayout: some View {
+        HStack(spacing: 0) {
+            ZStack(alignment: .trailing) {
+                mainWorkspace
+                if let previewed = previewedEntry {
+                    historyPreview(previewed)
+                        .padding(.trailing, 8)
+                        .padding(.vertical, 16)
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            historyTray
+        }
+    }
+
+    private var hoverOverlayLayout: some View {
         ZStack(alignment: .trailing) {
             mainWorkspace
+                // AppKit NSTextView under an overlay steals clicks unless disabled.
+                .allowsHitTesting(
+                    ClipboardHistoryTrayModel.mainWorkspaceAllowsHitTesting(
+                        isAnchored: false,
+                        isTrayExpanded: trayExpanded
+                    )
+                )
 
             if trayExpanded, let previewed = previewedEntry {
                 historyPreview(previewed)
-                    .padding(.trailing, trayWidth + 8)
-                    .padding(.vertical, 16)
+                    .padding(.trailing, trayWidth + ClipboardHistoryTrayModel.previewTrailingGap)
+                    .padding(.vertical, ClipboardHistoryTrayModel.previewVerticalInset)
                     .transition(.move(edge: .trailing).combined(with: .opacity))
                     .onHover { hovering in
                         pointerOverPreview = hovering
@@ -46,35 +125,19 @@ struct ClipboardView: View {
 
             historyTray
                 .offset(x: trayExpanded ? 0 : trayWidth)
+                .allowsHitTesting(trayExpanded)
                 .animation(.easeInOut(duration: 0.2), value: trayExpanded)
                 .onHover { hovering in
                     pointerOverTray = hovering
                     updateTrayVisibility()
                 }
 
+            // Narrow trailing pill only — must NOT span the full main panel.
             edgeHoverHandle
                 .onHover { hovering in
-                    pointerOverEdge = hovering
+                    pointerOverPill = hovering
                     updateTrayVisibility()
                 }
-        }
-        .clipped()
-        .onAppear {
-            wordWrap = settings.wordWrapDefault
-        }
-        .onChange(of: searchText) { _, value in
-            clipboard.setSearchQuery(value)
-        }
-        .onChange(of: clipboard.currentText) { _, _ in
-            // Keep preview selection valid if the promoted/edited entry disappears.
-            if let previewedID,
-               !clipboard.entries.contains(where: { $0.id == previewedID }) {
-                self.previewedID = nil
-            }
-        }
-        .onDisappear {
-            hideTrayWorkItem?.cancel()
-            clipboard.flushPendingEditSync()
         }
     }
 
@@ -223,23 +286,28 @@ struct ClipboardView: View {
 
     // MARK: - History tray
 
+    /// Hit target is only the trailing `edgeHitWidth` strip — never a full-width overlay.
     private var edgeHoverHandle: some View {
-        HStack(spacing: 0) {
-            Spacer(minLength: 0)
-            ZStack {
-                Color.clear
-                    .frame(width: edgeHitWidth)
-                    .contentShape(Rectangle())
-                Capsule()
-                    .fill(Brand.emerald.opacity(trayExpanded ? 0.55 : 0.28))
-                    .frame(width: 4, height: 44)
-                    .padding(.trailing, 4)
-            }
-            .frame(width: edgeHitWidth)
-            .frame(maxHeight: .infinity)
-            .help("Hover for clipboard history")
+        ZStack {
+            Color.clear
+                .frame(width: edgeHitWidth)
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
+            Capsule()
+                .fill(Brand.emerald.opacity(trayExpanded ? 0.55 : 0.28))
+                .frame(width: 4, height: 44)
+                .padding(.trailing, 4)
         }
-        .allowsHitTesting(!trayExpanded)
+        .frame(width: edgeHitWidth)
+        .frame(maxHeight: .infinity)
+        .help("Hover for clipboard history")
+        .opacity(ClipboardHistoryTrayModel.showsHoverPill(isAnchored: isAnchored) ? 1 : 0)
+        .allowsHitTesting(
+            ClipboardHistoryTrayModel.pillAllowsHitTesting(
+                isAnchored: isAnchored,
+                isTrayExpanded: trayExpanded
+            )
+        )
     }
 
     private var historyTray: some View {
@@ -247,6 +315,13 @@ struct ClipboardView: View {
             HStack(spacing: 8) {
                 Text("History")
                     .font(.headline)
+                Button {
+                    settings.historyTrayAnchored.toggle()
+                } label: {
+                    Image(systemName: isAnchored ? "pin.fill" : "pin")
+                }
+                .help(isAnchored ? "Switch to Hover Mode" : "Anchor History")
+                .buttonStyle(.borderless)
                 Spacer()
                 Button {
                     clipboard.togglePaused()
@@ -264,6 +339,7 @@ struct ClipboardView: View {
 
             TextField("Search history", text: $searchText)
                 .textFieldStyle(.roundedBorder)
+                .focused($searchFieldFocused)
                 .padding(.horizontal, 12)
                 .padding(.bottom, 8)
 
@@ -335,13 +411,22 @@ struct ClipboardView: View {
         }
         .frame(width: trayWidth)
         .frame(maxHeight: .infinity)
-        .background(.regularMaterial)
+        .contentShape(Rectangle())
+        .background {
+            // Opaque enough to claim hit-testing above AppKit editor hosts.
+            Rectangle().fill(.regularMaterial)
+        }
         .overlay(alignment: .leading) {
             Rectangle()
                 .fill(Color.primary.opacity(0.08))
                 .frame(width: 1)
         }
-        .shadow(color: .black.opacity(trayExpanded ? 0.18 : 0), radius: 12, x: -4, y: 0)
+        .shadow(
+            color: .black.opacity((!isAnchored && trayExpanded) ? 0.18 : 0),
+            radius: 12,
+            x: -4,
+            y: 0
+        )
     }
 
     private func historyRow(_ entry: ClipboardEntry) -> some View {
@@ -436,7 +521,11 @@ struct ClipboardView: View {
         }
         .frame(width: previewWidth)
         .frame(maxHeight: .infinity)
-        .background(.regularMaterial)
+        .contentShape(Rectangle())
+        .background {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(.regularMaterial)
+        }
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -455,7 +544,20 @@ struct ClipboardView: View {
     // MARK: - Tray hover state
 
     private func updateTrayVisibility() {
-        let shouldShow = pointerOverEdge || pointerOverTray || pointerOverPreview
+        if isAnchored {
+            hideTrayWorkItem?.cancel()
+            hideTrayWorkItem = nil
+            trayExpanded = true
+            return
+        }
+
+        let shouldShow = ClipboardHistoryTrayModel.shouldKeepExpanded(
+            pointerOverPill: pointerOverPill,
+            pointerOverTray: pointerOverTray,
+            pointerOverPreview: pointerOverPreview,
+            searchFieldFocused: searchFieldFocused,
+            isAnchored: false
+        )
         if shouldShow {
             hideTrayWorkItem?.cancel()
             hideTrayWorkItem = nil
@@ -470,8 +572,6 @@ struct ClipboardView: View {
             withAnimation(.easeInOut(duration: 0.2)) {
                 trayExpanded = false
             }
-            // Keep last previewedID so reopening feels continuous; clear if desired:
-            // previewedID = nil
         }
         hideTrayWorkItem = work
         DispatchQueue.main.asyncAfter(deadline: .now() + hoverExitGrace, execute: work)
