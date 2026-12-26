@@ -29,6 +29,7 @@ enum ClipboardHistoryTrayModel {
         case anchorToggle
         case pauseButton
         case copyToClipboard
+        case closePreview
     }
 
     struct LayoutMetrics: Equatable {
@@ -104,6 +105,32 @@ enum ClipboardHistoryTrayModel {
         )
     }
 
+    // MARK: - Preview selection
+
+    /// Hovering a history row must never open the medium preview panel.
+    static func shouldOpenPreviewOnRowHover() -> Bool {
+        false
+    }
+
+    /// Single-click a history row: open that item’s preview, or close it when the
+    /// same already-previewed row is clicked again (second-click dismiss).
+    static func previewSelection(afterSelecting clickedID: UUID, current: UUID?) -> UUID? {
+        if current == clickedID {
+            return nil
+        }
+        return clickedID
+    }
+
+    /// Explicit close / dismiss clears the preview selection.
+    static func dismissedPreviewSelection() -> UUID? {
+        nil
+    }
+
+    /// Collapsing the hover tray clears any open preview.
+    static func previewSelection(afterTrayExpanded trayExpanded: Bool, current: UUID?) -> UUID? {
+        trayExpanded ? current : nil
+    }
+
     // MARK: - Hover reveal / keep-open
 
     /// Opening from hover is allowed only when the pointer enters the History pill
@@ -173,8 +200,11 @@ enum ClipboardHistoryTrayModel {
         case .historyTray, .historyPill:
             break
         case .preview:
-            if let copyFrame = frames[.copyToClipboard], copyFrame.contains(point) {
-                return .copyToClipboard
+            let previewOrder: [TrayControl] = [.closePreview, .copyToClipboard]
+            for control in previewOrder {
+                if let frame = frames[control], frame.contains(point) {
+                    return control
+                }
             }
             return nil
         case .mainWorkspace, .outside:
@@ -188,7 +218,8 @@ enum ClipboardHistoryTrayModel {
             .clearUnpinned,
             .anchorToggle,
             .pauseButton,
-            .copyToClipboard
+            .copyToClipboard,
+            .closePreview
         ]
         for control in order {
             if let frame = frames[control], frame.contains(point) {
