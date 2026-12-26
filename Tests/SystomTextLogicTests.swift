@@ -27,6 +27,7 @@ enum SystomTextLogicTests {
         testClipboardPersistence()
         testClipboardEditorSyncNoHistorySpam()
         testClipboardPromoteFromHistory()
+        ClipboardHistoryTrayLogicTests.runAll()
         testScratchpadStoreRoundTrip()
         testScratchpadReopenClosed()
         testCheatsheetStoreRoundTrip()

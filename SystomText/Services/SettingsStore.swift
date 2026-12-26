@@ -38,6 +38,7 @@ final class SettingsStore: ObservableObject {
         static let hotkeyKeyCode = prefix + "hotkeyKeyCode"
         static let hotkeyModifiers = prefix + "hotkeyModifiers"
         static let monitoringPaused = prefix + "monitoringPaused"
+        static let historyTrayAnchored = ClipboardHistoryTrayModel.anchoredDefaultsKey
     }
 
     @Published var historyEnabled: Bool {
@@ -107,6 +108,12 @@ final class SettingsStore: ObservableObject {
         didSet { defaults.set(monitoringPaused, forKey: Keys.monitoringPaused) }
     }
 
+    /// When true, the Clipboard history tray stays docked beside the editor.
+    /// When false (default), it uses right-edge pill hover show/hide.
+    @Published var historyTrayAnchored: Bool {
+        didSet { defaults.set(historyTrayAnchored, forKey: Keys.historyTrayAnchored) }
+    }
+
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
@@ -140,6 +147,7 @@ final class SettingsStore: ObservableObject {
         hotkeyKeyCode = UInt32(defaults.object(forKey: Keys.hotkeyKeyCode) as? Int ?? 49)
         hotkeyModifiers = UInt32(defaults.object(forKey: Keys.hotkeyModifiers) as? Int ?? 0x1800)
         monitoringPaused = defaults.bool(forKey: Keys.monitoringPaused)
+        historyTrayAnchored = defaults.bool(forKey: Keys.historyTrayAnchored)
     }
 
     var cheatsheetsFolderURL: URL {

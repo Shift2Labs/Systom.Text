@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 
 		A10000000000000000000060 /* ContentHighlighting.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000061 /* ContentHighlighting.swift */; };
+		A10000000000000000000074 /* ClipboardHistoryTrayModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000075 /* ClipboardHistoryTrayModel.swift */; };
 		A10000000000000000000062 /* BuiltinCodeFormatter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000063 /* BuiltinCodeFormatter.swift */; };
 		A10000000000000000000064 /* ShellOneLinerTransform.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000065 /* ShellOneLinerTransform.swift */; };
 		A10000000000000000000066 /* FormatCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000067 /* FormatCoordinator.swift */; };
@@ -49,6 +50,7 @@
 /* Begin PBXFileReference section */
 
 		A10000000000000000000061 /* ContentHighlighting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentHighlighting.swift; sourceTree = "<group>"; };
+		A10000000000000000000075 /* ClipboardHistoryTrayModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardHistoryTrayModel.swift; sourceTree = "<group>"; };
 		A10000000000000000000063 /* BuiltinCodeFormatter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuiltinCodeFormatter.swift; sourceTree = "<group>"; };
 		A10000000000000000000065 /* ShellOneLinerTransform.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShellOneLinerTransform.swift; sourceTree = "<group>"; };
 		A10000000000000000000067 /* FormatCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormatCoordinator.swift; sourceTree = "<group>"; };
@@ -147,6 +149,7 @@
 			children = (
 				A10000000000000000000002 /* ClipboardPrivacy.swift */,
 				A10000000000000000000063 /* BuiltinCodeFormatter.swift */,
+				A10000000000000000000075 /* ClipboardHistoryTrayModel.swift */,
 				A10000000000000000000004 /* ContentDetector.swift */,
 				A10000000000000000000061 /* ContentHighlighting.swift */,
 				A10000000000000000000006 /* DiffEngine.swift */,
@@ -320,6 +323,7 @@
 				A10000000000000000000003 /* ContentDetector.swift in Sources */,
 				A10000000000000000000005 /* DiffEngine.swift in Sources */,
 				A10000000000000000000007 /* MarkdownSnippetParser.swift in Sources */,
+				A10000000000000000000074 /* ClipboardHistoryTrayModel.swift in Sources */,
 				A10000000000000000000060 /* ContentHighlighting.swift in Sources */,
 				A10000000000000000000062 /* BuiltinCodeFormatter.swift in Sources */,
 				A10000000000000000000064 /* ShellOneLinerTransform.swift in Sources */,
