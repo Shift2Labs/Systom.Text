@@ -70,10 +70,7 @@ final class FormatterStore: ObservableObject {
         guard let index = formatters.firstIndex(where: { $0.id == id }) else { return }
         let newIndex = index + direction
         guard formatters.indices.contains(newIndex) else { return }
-        formatters.move(
-            fromOffsets: IndexSet(integer: index),
-            toOffset: direction > 0 ? newIndex + 1 : newIndex
-        )
+        formatters.swapAt(index, newIndex)
     }
 
     /// Enabled formatters that claim `language` (list order).

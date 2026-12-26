@@ -706,6 +706,20 @@ enum SystomTextLogicTests {
             store.add(custom)
             expect(store.formatters.contains(where: { $0.name == "Identity Cat" }), "custom added")
 
+            if store.formatters.count >= 2, let lastID = store.formatters.last?.id {
+                let previousID = store.formatters[store.formatters.count - 2].id
+                store.move(id: lastID, direction: -1)
+                expect(
+                    store.formatters[store.formatters.count - 2].id == lastID,
+                    "move up swaps with previous"
+                )
+                expect(store.formatters.last?.id == previousID, "previous item moved down")
+                store.move(id: lastID, direction: 1)
+                expect(store.formatters.last?.id == lastID, "move down restores order")
+            } else {
+                expect(false, "expected at least two formatters to reorder")
+            }
+
             guard let saved = store.formatter(id: custom.id) ?? store.formatters.first(where: { $0.name == "Identity Cat" }) else {
                 expect(false, "custom formatter missing after add")
                 return
