@@ -75,6 +75,11 @@ build_with_swiftc() {
     sources+=("$line")
   done < <(find "${ROOT}/SystomText" -name '*.swift' | sort)
 
+  local syntax_sources=()
+  while IFS= read -r line; do
+    syntax_sources+=("$line")
+  done < <("${ROOT}/scripts/ensure-systomsyntax.sh")
+
   swiftc -parse-as-library \
     -O \
     -whole-module-optimization \
@@ -85,7 +90,8 @@ build_with_swiftc() {
     -framework Carbon \
     -framework ServiceManagement \
     -o "${macos_dir}/Systom.Text" \
-    "${sources[@]}"
+    "${sources[@]}" \
+    "${syntax_sources[@]}"
 
   cat > "${app}/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
