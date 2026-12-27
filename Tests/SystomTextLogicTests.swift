@@ -898,5 +898,4 @@ enum SystomTextLogicTests {
             expect(match?.languageOverride == SyntaxLanguage.javascript.rawValue, "language override persists")
         }
     }
-
 }
