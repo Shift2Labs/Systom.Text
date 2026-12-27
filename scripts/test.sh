@@ -37,6 +37,7 @@ swiftc \
   -o "$OUT" \
   Tests/SystomTextLogicTests.swift \
   Tests/ClipboardHistoryTrayLogicTests.swift \
+  Tests/UpdateCheckerLogicTests.swift \
   "${LOGIC_SOURCES[@]}" \
   "${SYNTAX_SOURCES[@]}"
 
