@@ -8,6 +8,7 @@ struct SystomTextApp: App {
     @StateObject private var scratchpad: ScratchpadStore
     @StateObject private var cheatsheets: CheatsheetStore
     @StateObject private var formatters: FormatterStore
+    @StateObject private var updates = UpdateChecker.shared
 
     @State private var menuBar: MenuBarController?
     @State private var hotkeyManager = GlobalHotkeyManager()
@@ -33,6 +34,7 @@ struct SystomTextApp: App {
                 .environmentObject(formatters)
                 .onAppear {
                     bootstrapChrome()
+                    updates.start()
                 }
                 .onChange(of: settings.showMenuBarExtra) { _, show in
                     if show {
@@ -54,9 +56,30 @@ struct SystomTextApp: App {
                 .onReceive(NotificationCenter.default.publisher(for: .systomToggleWindow)) { _ in
                     toggleMainWindow()
                 }
+                .alert(
+                    updates.availableUpdate.map { "Systom.Text \($0.version) is available" }
+                        ?? "Update available",
+                    isPresented: $updates.showUpdateAlert
+                ) {
+                    Button("Download") { updates.openDownload() }
+                    Button("Remind Me Later", role: .cancel) { updates.remindLater() }
+                    Button("Skip This Version") { updates.skipAvailableUpdate() }
+                } message: {
+                    Text(updateAlertMessage)
+                }
+                .alert("You’re up to date", isPresented: $updates.showUpToDateAlert) {
+                    Button("OK", role: .cancel) {}
+                } message: {
+                    Text("Systom.Text \(updates.currentVersion) is the latest release.")
+                }
         }
         .defaultSize(width: 1040, height: 680)
         .commands {
+            CommandGroup(after: .appInfo) {
+                Button("Check for Updates…") {
+                    updates.checkForUpdates(manual: true)
+                }
+            }
             CommandGroup(replacing: .newItem) {}
             CommandMenu("Navigate") {
                 Button("Clipboard") {
@@ -109,6 +132,20 @@ struct SystomTextApp: App {
                 .environmentObject(cheatsheets)
                 .environmentObject(formatters)
         }
+    }
+
+    private var updateAlertMessage: String {
+        guard let release = updates.availableUpdate else {
+            return "A newer Systom.Text release is available."
+        }
+        let current = updates.currentVersion
+        var message =
+            "You have \(current). Download the DMG and drag Systom.Text into Applications to update."
+        if let notes = release.notes?.trimmingCharacters(in: .whitespacesAndNewlines), !notes.isEmpty {
+            let trimmed = notes.count > 280 ? String(notes.prefix(280)) + "…" : notes
+            message += "\n\n" + trimmed
+        }
+        return message
     }
 
     private func bootstrapChrome() {

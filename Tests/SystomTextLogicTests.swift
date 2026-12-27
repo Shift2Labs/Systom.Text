@@ -43,6 +43,8 @@ enum SystomTextLogicTests {
         testExternalFormatterPersistenceAndExecution()
         testBuiltinJSFormatterHandlesArrowsAndStrings()
         testScratchpadLanguageOverridePersistence()
+        testVersionCompare()
+        testReleaseJSONParsing()
 
         if failures == 0 {
             print("All tests passed.")
@@ -896,5 +898,74 @@ enum SystomTextLogicTests {
             let match = reloaded.documents.first(where: { $0.id == doc.id })
             expect(match?.languageOverride == SyntaxLanguage.javascript.rawValue, "language override persists")
         }
+    }
+
+    // MARK: - UpdateChecker
+
+    static func testVersionCompare() {
+        expect(UpdateChecker.compareVersions("1.2.0", "1.2.0") == .orderedSame, "equal versions")
+        expect(UpdateChecker.compareVersions("1.10.0", "1.2.0") == .orderedDescending, "1.10 > 1.2")
+        expect(UpdateChecker.compareVersions("1.2.0", "1.2.1") == .orderedAscending, "1.2.0 < 1.2.1")
+        expect(UpdateChecker.compareVersions("2", "1.9.9") == .orderedDescending, "major beats minor")
+        expect(UpdateChecker.compareVersions("1.0", "1.0.0") == .orderedSame, "trailing zeros equal")
+        expect(UpdateChecker.compareVersions("1.2.0-beta", "1.2.0") == .orderedSame, "non-numeric segment as 0")
+    }
+
+    static func testReleaseJSONParsing() {
+        let json = """
+        {
+          "tag_name": "v1.3.0",
+          "html_url": "https://github.com/Shift2Labs/Systom.Text/releases/tag/v1.3.0",
+          "body": "Fixes and polish.",
+          "assets": [
+            {
+              "name": "Systom.Text-1.3.0.dmg",
+              "browser_download_url": "https://github.com/Shift2Labs/Systom.Text/releases/download/v1.3.0/Systom.Text-1.3.0.dmg"
+            },
+            {
+              "name": "checksums.txt",
+              "browser_download_url": "https://example.com/checksums.txt"
+            }
+          ]
+        }
+        """
+        do {
+            let release = try UpdateChecker.parseRelease(from: Data(json.utf8))
+            expect(release.tag == "v1.3.0", "parses tag_name")
+            expect(release.version == "1.3.0", "strips v prefix")
+            expect(
+                release.htmlURL.absoluteString
+                    == "https://github.com/Shift2Labs/Systom.Text/releases/tag/v1.3.0",
+                "parses html_url"
+            )
+            expect(
+                release.dmgURL?.absoluteString
+                    == "https://github.com/Shift2Labs/Systom.Text/releases/download/v1.3.0/Systom.Text-1.3.0.dmg",
+                "picks first .dmg asset"
+            )
+            expect(release.notes == "Fixes and polish.", "parses release notes body")
+        } catch {
+            failures += 1
+            fputs("FAIL: parseRelease unexpected \(error)\n", stderr)
+        }
+
+        let bareTag = #"{"tag_name":"2.0.0","html_url":"https://example.com/r"}"#
+        do {
+            let release = try UpdateChecker.parseRelease(from: Data(bareTag.utf8))
+            expect(release.tag == "2.0.0", "bare tag unchanged")
+            expect(release.version == "2.0.0", "bare tag version")
+            expect(release.dmgURL == nil, "no dmg when assets missing")
+        } catch {
+            failures += 1
+            fputs("FAIL: bare tag parse unexpected \(error)\n", stderr)
+        }
+
+        var threwEmpty = false
+        do {
+            _ = try UpdateChecker.parseRelease(from: Data(#"{"tag_name":"  "}"#.utf8))
+        } catch {
+            threwEmpty = true
+        }
+        expect(threwEmpty, "empty tag_name throws")
     }
 }
