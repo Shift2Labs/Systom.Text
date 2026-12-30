@@ -32,6 +32,7 @@
 		A1000000000000000000001B /* MenuBarController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000001C /* MenuBarController.swift */; };
 		A1000000000000000000001D /* ScratchpadStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000001E /* ScratchpadStore.swift */; };
 		A1000000000000000000001F /* SettingsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000020 /* SettingsStore.swift */; };
+		A10000000000000000000076 /* UpdateChecker.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000077 /* UpdateChecker.swift */; };
 		A10000000000000000000021 /* SystomTextApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000022 /* SystomTextApp.swift */; };
 		A10000000000000000000023 /* CheatsheetsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000024 /* CheatsheetsView.swift */; };
 		A10000000000000000000025 /* ClipboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000026 /* ClipboardView.swift */; };
@@ -72,6 +73,7 @@
 		A1000000000000000000001C /* MenuBarController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarController.swift; sourceTree = "<group>"; };
 		A1000000000000000000001E /* ScratchpadStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScratchpadStore.swift; sourceTree = "<group>"; };
 		A10000000000000000000020 /* SettingsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsStore.swift; sourceTree = "<group>"; };
+		A10000000000000000000077 /* UpdateChecker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateChecker.swift; sourceTree = "<group>"; };
 		A10000000000000000000022 /* SystomTextApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystomTextApp.swift; sourceTree = "<group>"; };
 		A10000000000000000000024 /* CheatsheetsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CheatsheetsView.swift; sourceTree = "<group>"; };
 		A10000000000000000000026 /* ClipboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardView.swift; sourceTree = "<group>"; };
@@ -174,6 +176,7 @@
 				A1000000000000000000001C /* MenuBarController.swift */,
 				A1000000000000000000001E /* ScratchpadStore.swift */,
 				A10000000000000000000020 /* SettingsStore.swift */,
+				A10000000000000000000077 /* UpdateChecker.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -342,6 +345,7 @@
 				A1000000000000000000001B /* MenuBarController.swift in Sources */,
 				A1000000000000000000001D /* ScratchpadStore.swift in Sources */,
 				A1000000000000000000001F /* SettingsStore.swift in Sources */,
+				A10000000000000000000076 /* UpdateChecker.swift in Sources */,
 				A10000000000000000000021 /* SystomTextApp.swift in Sources */,
 				A10000000000000000000023 /* CheatsheetsView.swift in Sources */,
 				A10000000000000000000025 /* ClipboardView.swift in Sources */,

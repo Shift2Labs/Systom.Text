@@ -43,6 +43,7 @@ enum SystomTextLogicTests {
         testExternalFormatterPersistenceAndExecution()
         testBuiltinJSFormatterHandlesArrowsAndStrings()
         testScratchpadLanguageOverridePersistence()
+        UpdateCheckerLogicTests.runAll()
 
         if failures == 0 {
             print("All tests passed.")

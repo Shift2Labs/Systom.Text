@@ -12,6 +12,8 @@ Bundle ID: `com.shift2labs.systom.text` · Version: **1.2.3**
 
 App Sandbox is **disabled** so Systom.Text can read and write the system clipboard, register a global hotkey, and fit developer workflows.
 
+Systom.Text checks GitHub Releases for updates on launch and every 3 hours, sending only the app version in the User-Agent; no other data.
+
 ## Features (v1.0.0)
 
 - **Clipboard (`⌘1`)** — live pasteboard monitor (~0.5s), privacy filters for concealed/transient pasteboard types + ignored password-manager bundle IDs, searchable pinned history, rich inspector with content badges, stats, [SystomSyntax](https://github.com/Shift2Labs/SystomSyntax) highlighting + language pill, Format & Copy / Stage / Save as Cheatsheet
