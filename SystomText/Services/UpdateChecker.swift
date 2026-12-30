@@ -113,12 +113,33 @@ final class UpdateChecker: ObservableObject {
     func openDownload() {
         guard let release = availableUpdate else { return }
         showUpdateAlert = false
-        let url = release.dmgURL ?? release.htmlURL
-        NSWorkspace.shared.open(url)
+        NSWorkspace.shared.open(Self.trustedOpenURL(for: release))
     }
 
     var currentVersion: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+    }
+
+    /// Hard-coded fallback when a release URL fails trust validation.
+    nonisolated static let trustedLatestReleaseURL =
+        URL(string: "https://github.com/Shift2Labs/Systom.Text/releases/latest")!
+
+    /// Prefer a trusted DMG URL, then a trusted html_url, else the hard-coded releases page.
+    nonisolated static func trustedOpenURL(for release: ReleaseInfo) -> URL {
+        if let dmgURL = release.dmgURL, isTrustedReleaseURL(dmgURL) {
+            return dmgURL
+        }
+        if isTrustedReleaseURL(release.htmlURL) {
+            return release.htmlURL
+        }
+        return trustedLatestReleaseURL
+    }
+
+    /// Only open https://github.com/Shift2Labs/Systom.Text/… links from release JSON.
+    nonisolated static func isTrustedReleaseURL(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased(), scheme == "https" else { return false }
+        guard let host = url.host?.lowercased(), host == "github.com" else { return false }
+        return url.path.hasPrefix("/Shift2Labs/Systom.Text/")
     }
 
     private func fetchLatestRelease() async throws -> ReleaseInfo {
@@ -151,7 +172,7 @@ final class UpdateChecker: ObservableObject {
         }
         let version = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
         let html = (json["html_url"] as? String).flatMap(URL.init(string:))
-            ?? URL(string: "https://github.com/Shift2Labs/Systom.Text/releases/latest")!
+            ?? trustedLatestReleaseURL
         let notes = json["body"] as? String
         var dmgURL: URL?
         if let assets = json["assets"] as? [[String: Any]] {

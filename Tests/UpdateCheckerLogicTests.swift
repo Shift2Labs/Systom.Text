@@ -6,6 +6,7 @@ enum UpdateCheckerLogicTests {
     static func runAll() {
         testVersionCompare()
         testReleaseJSONParsing()
+        testTrustedReleaseURLs()
     }
 
     static func testVersionCompare() {
@@ -94,5 +95,47 @@ enum UpdateCheckerLogicTests {
             threwEmpty = true
         }
         SystomTextLogicTests.expect(threwEmpty, "empty tag_name throws")
+    }
+
+    static func testTrustedReleaseURLs() {
+        let dmg = URL(
+            string: "https://github.com/Shift2Labs/Systom.Text/releases/download/v1.3.0/Systom.Text-1.3.0.dmg"
+        )!
+        let html = URL(
+            string: "https://github.com/Shift2Labs/Systom.Text/releases/tag/v1.3.0"
+        )!
+        SystomTextLogicTests.expect(UpdateChecker.isTrustedReleaseURL(dmg), "valid dmg url")
+        SystomTextLogicTests.expect(UpdateChecker.isTrustedReleaseURL(html), "valid html url")
+
+        let http = URL(string: "http://github.com/Shift2Labs/Systom.Text/releases/latest")!
+        SystomTextLogicTests.expect(!UpdateChecker.isTrustedReleaseURL(http), "http scheme rejected")
+
+        let otherHost = URL(string: "https://evil.example/Shift2Labs/Systom.Text/releases/latest")!
+        SystomTextLogicTests.expect(!UpdateChecker.isTrustedReleaseURL(otherHost), "other host rejected")
+
+        let otherRepo = URL(string: "https://github.com/Shift2Labs/Systom.IO/releases/latest")!
+        SystomTextLogicTests.expect(!UpdateChecker.isTrustedReleaseURL(otherRepo), "other repo path rejected")
+
+        let fileURL = URL(string: "file:///tmp/Systom.Text.dmg")!
+        SystomTextLogicTests.expect(!UpdateChecker.isTrustedReleaseURL(fileURL), "file: scheme rejected")
+
+        let javascript = URL(string: "javascript:alert(1)")!
+        SystomTextLogicTests.expect(
+            !UpdateChecker.isTrustedReleaseURL(javascript),
+            "javascript: scheme rejected"
+        )
+
+        let untrustedDMG = URL(string: "https://evil.example/payload.dmg")!
+        let release = UpdateChecker.ReleaseInfo(
+            tag: "v9.9.9",
+            version: "9.9.9",
+            htmlURL: otherHost,
+            dmgURL: untrustedDMG,
+            notes: nil
+        )
+        SystomTextLogicTests.expect(
+            UpdateChecker.trustedOpenURL(for: release) == UpdateChecker.trustedLatestReleaseURL,
+            "untrusted dmg/html fall back to hard-coded latest"
+        )
     }
 }
