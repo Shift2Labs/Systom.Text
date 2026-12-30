@@ -32,7 +32,7 @@ struct ContentView: View {
                         Text("Systom.Text")
                             .font(.caption.weight(.semibold))
                         Spacer()
-                        Text("v1.2.3")
+                        Text("v1.3.0")
                             .font(.caption2)
                             .foregroundStyle(.tertiary)
                     }
